@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { ROOT } from './src/util.js';
 
-// Load .env (Yahoo credentials) if present.
+// Load .env (e.g. PORT=3001) if present.
 try {
   process.loadEnvFile?.(path.join(ROOT, '.env'));
 } catch {
@@ -17,7 +17,6 @@ const { getNflState } = await import('./src/projections.js');
 const teams = await import('./src/teams.js');
 const sleeper = await import('./src/providers/sleeper.js');
 const espn = await import('./src/providers/espn.js');
-const yahoo = await import('./src/providers/yahoo.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(ROOT, 'public');
@@ -79,19 +78,7 @@ const routes = [
 
   // ESPN
   ['POST', /^\/api\/espn\/teams$/, async ({ body }) => espn.listTeams(body)],
-  ['POST', /^\/api\/espn\/import$/, async ({ body }) => teams.publicTeam(await teams.importTeam('espn', body))],
-
-  // Yahoo
-  ['GET', /^\/api\/yahoo\/status$/, async () => yahoo.status()],
-  ['GET', /^\/api\/yahoo\/auth-url$/, async () => ({ url: yahoo.authUrl() })],
-  ['POST', /^\/api\/yahoo\/token$/, async ({ body }) => {
-    await yahoo.exchangeCode(body.code || '');
-    return { ok: true };
-  }],
-  ['GET', /^\/api\/yahoo\/leagues$/, async () => yahoo.listLeagues()],
-  ['GET', /^\/api\/yahoo\/teams$/, async ({ url }) => yahoo.listTeams(url.searchParams.get('leagueKey'))],
-  ['POST', /^\/api\/yahoo\/import$/, async ({ body }) => teams.publicTeam(await teams.importTeam('yahoo', body))],
-];
+  ['POST', /^\/api\/espn\/import$/, async ({ body }) => teams.publicTeam(await teams.importTeam('espn', body))],];
 
 async function serveStatic(res, pathname) {
   const file = path.normalize(path.join(PUBLIC, pathname === '/' ? 'index.html' : pathname));

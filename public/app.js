@@ -5,7 +5,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const fmt = (n) => (n == null ? '—' : Number(n).toFixed(1));
 
 const state = { teams: [], selectedId: null, week: null, nfl: null, editing: false, dashboard: null, page: 'dashboard', trade: null };
-const PLATFORM = { manual: 'Manual', sleeper: 'Sleeper', espn: 'ESPN', yahoo: 'Yahoo' };
+const PLATFORM = { manual: 'Manual', sleeper: 'Sleeper', espn: 'ESPN' };
 const SCORING = { ppr: 'PPR', half: 'Half PPR', std: 'Standard' };
 const SLOT_FIELDS = [['QB', 'QB'], ['RB', 'RB'], ['WR', 'WR'], ['TE', 'TE'], ['FLEX', 'FLEX'], ['SUPER_FLEX', 'SFLEX'], ['K', 'K'], ['DEF', 'DEF']];
 
@@ -94,14 +94,14 @@ function playerCell(p, { showOpp = true } = {}) {
 }
 
 function projCells(p) {
-  if (!p) return '<td class="num">—</td><td class="num">—</td><td class="num hide-sm">—</td><td class="num blend">—</td>';
+  if (!p) return '<td class="num">—</td><td class="num">—</td><td class="num blend">—</td>';
   const s = p.sources || {};
-  return `<td class="num">${fmt(s.sleeper)}</td><td class="num">${fmt(s.espn)}</td><td class="num hide-sm">${fmt(s.yahoo)}</td>
+  return `<td class="num">${fmt(s.sleeper)}</td><td class="num">${fmt(s.espn)}</td>
     <td class="num blend" title="Spread between sites: ${fmt(p.spread)} pts">${p.out || p.bye ? '0.0' : fmt(p.projection)}
       <div class="conf ${esc(p.confidence)}">${esc(p.confidence)} conf.</div></td>`;
 }
 
-const tableHead = (first) => `<thead><tr>${first}<th>Player</th><th class="num">Sleeper</th><th class="num">ESPN</th><th class="num hide-sm">Yahoo</th><th class="num">Blended</th></tr></thead>`;
+const tableHead = (first) => `<thead><tr>${first}<th>Player</th><th class="num">Sleeper</th><th class="num">ESPN</th><th class="num">Blended</th></tr></thead>`;
 
 function renderDashboard() {
   const d = state.dashboard;
@@ -111,7 +111,7 @@ function renderDashboard() {
   const gainIfOptimized = d.currentTotal != null ? Math.round((d.projectedTotal - d.currentTotal) * 10) / 10 : null;
 
   const sourcePills = Object.entries(d.sources)
-    .map(([name, s]) => `<span class="source" title="${esc(s.error || `${s.count} players`)}"><span class="dot ${s.ok ? 'ok' : ''}"></span>${esc({ sleeper: 'Sleeper', espn: 'ESPN', yahoo: 'Yahoo' }[name] || name)}${s.experimental ? ' (beta)' : ''}: ${s.ok ? `${s.count} players` : 'unavailable'}</span>`)
+    .map(([name, s]) => `<span class="source" title="${esc(s.error || `${s.count} players`)}"><span class="dot ${s.ok ? 'ok' : ''}"></span>${esc({ sleeper: 'Sleeper', espn: 'ESPN' }[name] || name)}${s.experimental ? ' (beta)' : ''}: ${s.ok ? `${s.count} players` : 'unavailable'}</span>`)
     .join('');
 
   const lineupRows = d.lineup.map((s) => `<tr><td class="slot">${esc(s.slotLabel)}</td><td>${playerCell(s.player)}</td>${projCells(s.player)}</tr>`).join('');
@@ -340,7 +340,6 @@ $$('.tab').forEach((tab) => tab.addEventListener('click', () => {
   $$('.tab').forEach((t) => t.classList.toggle('active', t === tab));
   $$('.tab-panel').forEach((p) => (p.hidden = p.dataset.panel !== tab.dataset.tab));
   showError('');
-  if (tab.dataset.tab === 'yahoo') renderYahoo();
 }));
 
 $('#manualCreate').addEventListener('click', (e) => busy(e.target, async () => {
@@ -374,37 +373,8 @@ $('#espnFind').addEventListener('click', (e) => busy(e.target, async () => {
   })));
 }));
 
-async function renderYahoo() {
-  const body = $('#yahooBody');
-  body.replaceChildren(spinner());
-  const st = await api('/api/yahoo/status');
-  if (!st.configured) {
-    body.innerHTML = `<p class="hint"><b>Yahoo needs a one-time setup.</b> Yahoo only allows access through OAuth:</p>
-      <ol class="hint"><li>Create a free app at <a href="https://developer.yahoo.com/apps/create/" target="_blank" rel="noopener">developer.yahoo.com/apps/create</a> with <i>Fantasy Sports → Read</i> permission and redirect URI <code>oob</code>.</li>
-      <li>Put its Client ID and Secret in <code>.env</code> as <code>YAHOO_CLIENT_ID</code> and <code>YAHOO_CLIENT_SECRET</code>.</li>
-      <li>Restart the app and come back to this tab.</li></ol>`;
-    return;
-  }
-  if (!st.authorized) {
-    const { url } = await api('/api/yahoo/auth-url');
-    body.innerHTML = `<p class="hint">1. <a href="${esc(url)}" target="_blank" rel="noopener">Authorize this app on Yahoo</a> (opens a new tab).<br/>2. Paste the code Yahoo shows you:</p>
-      <label>Yahoo code <input id="yahooCode" autocomplete="off" /></label><button class="btn primary" id="yahooLink">Link Yahoo</button>`;
-    $('#yahooLink').addEventListener('click', (e) => busy(e.target, async () => {
-      await api('/api/yahoo/token', { method: 'POST', body: { code: $('#yahooCode').value } });
-      renderYahoo();
-    }));
-    return;
-  }
-  const leagues = await api('/api/yahoo/leagues');
-  body.innerHTML = `<p class="hint">Pick a league:</p><div class="choice-list" id="yahooLeagues">${leagues.map((l) => `<button data-key="${esc(l.key)}"><b>${esc(l.name)}</b> <span class="muted">${esc(l.season)} · ${esc(l.size)} teams</span></button>`).join('') || '<p class="hint">No Yahoo football leagues found on this account.</p>'}</div>`;
-  $$('#yahooLeagues button').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
-    const teams = await api(`/api/yahoo/teams?leagueKey=${encodeURIComponent(b.dataset.key)}`);
-    body.innerHTML = `<p class="hint">Which team is yours?</p><div class="choice-list" id="yahooTeams">${teams.map((t) => `<button data-key="${esc(t.key)}"><b>${esc(t.name)}</b>${t.mine ? '<span class="mine">your team</span>' : ''}</button>`).join('')}</div>`;
-    $$('#yahooTeams button').forEach((tb) => tb.addEventListener('click', () => busy(tb, async () => {
-      finishImport(await api('/api/yahoo/import', { method: 'POST', body: { leagueKey: b.dataset.key, teamKey: tb.dataset.key } }));
-    })));
-  })));
-}
+// NFL Fantasy moved to ESPN in 2026, so its tab just points people to the ESPN tab.
+$('#nflToEspn').addEventListener('click', () => $('.tab[data-tab="espn"]').click());
 
 // ---------------- Trade Analyzer page ----------------
 // state.trade = { setup, partnerId, give: [playerRow], get: [playerRow], result, autoRun }

@@ -1,4 +1,4 @@
-// Pulls projections from Sleeper, ESPN and (when linked) Yahoo, maps them onto Sleeper ids,
+// Pulls projections from Sleeper and ESPN, maps them onto Sleeper ids,
 // and blends them into one number per player.
 import { fetchJson, normalizeTeam, round1 } from './util.js';
 import { loadPlayers, matchPlayer, getPlayer } from './players.js';
@@ -16,7 +16,7 @@ export const ESPN_TEAMS = {
 };
 
 // How much each source counts in the blend. Sources that are missing for a player are skipped.
-export const SOURCE_WEIGHTS = { sleeper: 1, espn: 1, yahoo: 1 };
+export const SOURCE_WEIGHTS = { sleeper: 1, espn: 1 };
 
 async function cached(key, fn) {
   const hit = cache.get(key);
@@ -131,14 +131,13 @@ export async function getProjections(season, week) {
 
 /**
  * Blend every available source into one projection for a player.
- * extra: { yahoo: { [sleeperId]: {week:{ppr,half,std}} } } for sources only available per-league.
  */
-export function blendPlayer(id, proj, scoring = 'ppr', extra = {}) {
+export function blendPlayer(id, proj, scoring = 'ppr') {
   const entry = proj.players[id] || {};
   const sources = {};
   const seasonSources = {};
   for (const name of Object.keys(SOURCE_WEIGHTS)) {
-    const src = name === 'yahoo' ? extra.yahoo?.[id] : entry[name];
+    const src = entry[name];
     const w = src?.week?.[scoring];
     const s = src?.season?.[scoring];
     if (typeof w === 'number' && Number.isFinite(w)) sources[name] = round1(w);

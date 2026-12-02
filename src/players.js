@@ -1,5 +1,5 @@
 // Master player index. Sleeper's player database is the backbone: every player in the app
-// is identified by their Sleeper player_id, and ESPN/Yahoo players are matched onto it.
+// is identified by their Sleeper player_id, and ESPN players are matched onto it.
 import { fetchJson, normalizeName, normalizeTeam, readJsonFile, writeJsonFile, fileAgeMs, FANTASY_POSITIONS } from './util.js';
 
 const CACHE_FILE = 'players.json';
@@ -9,7 +9,6 @@ let players = null; // { [id]: player }
 let byNamePos = new Map(); // "name|POS" -> [ids]
 let byName = new Map(); // "name" -> [ids]
 let byEspnId = new Map();
-let byYahooId = new Map();
 let defByTeam = new Map(); // "KC" -> "KC"
 let loading = null;
 
@@ -22,7 +21,6 @@ function slim(p, id) {
     team: normalizeTeam(p.team),
     injury: p.injury_status || null,
     espnId: p.espn_id ? String(p.espn_id) : null,
-    yahooId: p.yahoo_id ? String(p.yahoo_id) : null,
     age: p.age || null,
     yearsExp: p.years_exp ?? null,
   };
@@ -53,14 +51,12 @@ function buildIndexes() {
   byNamePos = new Map();
   byName = new Map();
   byEspnId = new Map();
-  byYahooId = new Map();
   defByTeam = new Map();
   for (const p of Object.values(players)) {
     const n = normalizeName(p.name);
     push(byNamePos, `${n}|${p.pos}`, p.id);
     push(byName, n, p.id);
     if (p.espnId) byEspnId.set(p.espnId, p.id);
-    if (p.yahooId) byYahooId.set(p.yahooId, p.id);
     if (p.pos === 'DEF') defByTeam.set(normalizeTeam(p.id), p.id);
   }
 }
@@ -105,10 +101,9 @@ export function allPlayers() {
  * Match a player from another site onto a Sleeper id.
  * Tries site ids first, then name + position (+ team to break ties), then name alone.
  */
-export function matchPlayer({ name, pos, team, espnId, yahooId }) {
+export function matchPlayer({ name, pos, team, espnId }) {
   if (!players) return null;
   if (espnId && byEspnId.has(String(espnId))) return byEspnId.get(String(espnId));
-  if (yahooId && byYahooId.has(String(yahooId))) return byYahooId.get(String(yahooId));
   const t = normalizeTeam(team);
   if (pos === 'DEF') return t ? defByTeam.get(t) || null : null;
   const n = normalizeName(name);

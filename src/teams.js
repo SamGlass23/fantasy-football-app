@@ -5,7 +5,6 @@ import { loadPlayers, getPlayer, allPlayers } from './players.js';
 import { getNflState, getProjections, blendPlayer } from './projections.js';
 import * as sleeper from './providers/sleeper.js';
 import * as espn from './providers/espn.js';
-import * as yahoo from './providers/yahoo.js';
 import {
   DEFAULT_SLOTS, DEFAULT_BENCH, SLOT_LABEL, optimalLineup, startSitAdvice, waiverRecommendations,
   tradeRecommendations, positionGrades, replacementLevels, tradeValue, isOut, analyzeTrade,
@@ -60,7 +59,6 @@ export async function deleteTeam(id) {
 async function importFrom(platform, link) {
   if (platform === 'sleeper') return sleeper.importLeague(link);
   if (platform === 'espn') return espn.importLeague(link);
-  if (platform === 'yahoo') return yahoo.importLeague(link);
   throw new Error(`Unknown platform ${platform}`);
 }
 
@@ -105,25 +103,12 @@ async function buildContext(id, weekParam) {
   const proj = await getProjections(season, week);
   const sources = { ...proj.sources };
 
-  // Yahoo projections exist only inside a linked Yahoo league.
-  const extra = {};
-  if (team.platform === 'yahoo') {
-    try {
-      extra.yahoo = await yahoo.fetchProjections(team, week);
-      sources.yahoo = { ok: true, count: Object.keys(extra.yahoo).length, experimental: true };
-    } catch (err) {
-      sources.yahoo = { ok: false, count: 0, error: `Yahoo projections unavailable: ${err.message}`, experimental: true };
-    }
-  } else {
-    sources.yahoo = { ok: false, count: 0, error: 'Yahoo projections need a linked Yahoo league (Yahoo has no public projection feed).' };
-  }
-
   const leagueTeams = team.league?.teams || [];
   const ids = new Set([...Object.keys(proj.players), ...team.playerIds, ...leagueTeams.flatMap((t) => t.playerIds)]);
   const players = {};
   for (const pid of ids) {
     const base = getPlayer(pid);
-    if (base) players[pid] = { ...base, ...blendPlayer(pid, proj, team.scoring, extra) };
+    if (base) players[pid] = { ...base, ...blendPlayer(pid, proj, team.scoring) };
   }
 
   const otherTeams = leagueTeams.filter((t) => t.id !== team.league?.myTeamId);

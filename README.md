@@ -21,7 +21,7 @@ Run the recommendation-engine tests with `npm test`.
 | **Manual** | Nothing | Type a team name, then search and add players. Set lineup slots (QB/RB/WR/TE/FLEX/SFLEX/K/DEF) and bench size. |
 | **Sleeper** | Your Sleeper username | Fully public API. Pick the league; your roster is detected automatically. |
 | **ESPN** | League ID (from the league URL) | Public leagues work as-is. Private leagues also need your `espn_s2` and `SWID` cookies from espn.com (stored only in `data/teams.json` on your computer). |
-| **Yahoo** | A free Yahoo developer app | Copy `.env.example` to `.env`, add `YAHOO_CLIENT_ID`/`YAHOO_CLIENT_SECRET`, restart, then authorize in the Yahoo tab and paste the code Yahoo gives you. |
+| **NFL Fantasy** | Your league's new ESPN league ID | NFL.com stopped hosting fantasy leagues in 2026 and moved them to ESPN. Migrate your league on ESPN, then connect it on the ESPN tab. The app's NFL Fantasy tab walks you through it. |
 
 Linked leagues can be re-synced any time with **↻ Sync league**. The app only reads from these sites; it never makes moves on your behalf.
 
@@ -31,7 +31,6 @@ For the selected week, the server pulls:
 
 - **Sleeper** weekly and season projections (PPR, half-PPR and standard).
 - **ESPN** weekly and season projections from ESPN's default PPR scoring; half-PPR and standard are derived by subtracting projected receptions.
-- **Yahoo** (beta): Yahoo does not publish projections through a documented public API. For teams in a linked Yahoo league the app *tries* Yahoo's `projected_week` stats for rostered players. If Yahoo refuses, the source pill shows "unavailable" and the blend uses the other sites.
 
 All players are matched onto Sleeper player IDs (by site ID when available, otherwise name + position + team). The **Blended** projection is a weighted average of every source that has a number for the player (weights in `SOURCE_WEIGHTS`, `src/projections.js`). The dashboard also shows the spread between sites as a confidence rating — a wide spread means the sites disagree, so check the news.
 
@@ -48,7 +47,7 @@ All players are matched onto Sleeper player IDs (by site ID when available, othe
 server.js               HTTP server + JSON API (no framework)
 src/players.js          Sleeper player DB, cross-site player matching, search
 src/projections.js      Sleeper + ESPN projection fetch, blending
-src/providers/*.js      Sleeper / ESPN / Yahoo league import
+src/providers/*.js      Sleeper / ESPN league import
 src/recommend.js        Lineup, waiver, trade, grade logic
 src/teams.js            Saved teams (data/teams.json) and dashboard builder
 public/                 Dashboard UI (index.html, app.js, styles.css)
@@ -59,4 +58,4 @@ test/                   Unit tests for the recommendation engine
 
 - Sleeper and ESPN endpoints used here are unofficial and can change without notice.
 - Trade value uses a mix of this week's projection and season-long per-game projection; it does not yet account for schedule or bye weeks.
-- Yahoo projections are experimental (see above).
+- NFL Fantasy has no separate connection: its leagues now live on ESPN, and its old data feed was shut down.
