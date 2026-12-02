@@ -8,7 +8,7 @@ import * as espn from './providers/espn.js';
 import * as yahoo from './providers/yahoo.js';
 import {
   DEFAULT_SLOTS, DEFAULT_BENCH, SLOT_LABEL, optimalLineup, startSitAdvice, waiverRecommendations,
-  tradeRecommendations, positionGrades, replacementLevels, tradeValue, isOut,
+  tradeRecommendations, positionGrades, replacementLevels, tradeValue, isOut, analyzeTrade,
 } from './recommend.js';
 
 const FILE = 'teams.json';
@@ -90,10 +90,14 @@ function playerRow(id, players) {
   };
 }
 
-export async function buildDashboard(id, { week: weekParam } = {}) {
+/**
+ * Everything the dashboard and trade analyzer need for one team and week: blended projections
+ * for every relevant player, the league's other teams, and replacement levels.
+ */
+async function buildContext(id, weekParam) {
   await loadPlayers();
   const team = await getTeam(id);
-  if (!team) throw new Error('Team not found');
+  if (!team) throw Object.assign(new Error('Team not found'), { status: 404 });
 
   const state = await getNflState();
   const season = state.season;
@@ -131,6 +135,11 @@ export async function buildDashboard(id, { week: weekParam } = {}) {
     !rostered.has(pid) && (otherTeams.length || (players[pid].percentOwned ?? 0) < MANUAL_OWNED_CUTOFF));
   const pool = Object.values(players).filter((p) => p.hasProjection);
   const levels = replacementLevels(pool, team.rosterSlots, leagueTeams.length || 12);
+  return { team, season, week, proj, sources, players, leagueTeams, otherTeams, available, pool, levels };
+}
+
+export async function buildDashboard(id, { week: weekParam } = {}) {
+  const { team, season, week, proj, sources, players, otherTeams, available, pool, levels } = await buildContext(id, weekParam);
 
   const { optimal, advice } = startSitAdvice(team, players);
   const waivers = waiverRecommendations(team, players, available);
@@ -155,6 +164,43 @@ export async function buildDashboard(id, { week: weekParam } = {}) {
     grades,
     unmatched: team.unmatched || [],
     mode: otherTeams.length ? 'league' : 'manual',
+  };
+}
+
+/** Rosters for the trade analyzer: my players plus each league partner's players. */
+export async function tradeSetup(id, { week } = {}) {
+  const ctx = await buildContext(id, week);
+  const rows = (ids) => ids.map((pid) => playerRow(pid, ctx.players)).filter(Boolean).sort((a, b) => b.tradeValue - a.tradeValue);
+  return {
+    team: publicTeam(ctx.team),
+    week: ctx.week,
+    myRoster: rows(ctx.team.playerIds),
+    partners: ctx.otherTeams.map((t) => ({ id: t.id, name: t.name, players: rows(t.playerIds) })),
+  };
+}
+
+/** Run a mock trade. give/get are Sleeper player ids; partnerId is a league team id (optional). */
+export async function analyzeTeamTrade(id, { give = [], get = [], partnerId = null, week } = {}) {
+  const ctx = await buildContext(id, week);
+  const unknown = [...give, ...get].filter((pid) => !ctx.players[pid]);
+  if (unknown.length) throw Object.assign(new Error('Some players could not be found. Try searching for them again.'), { status: 400 });
+  const partner = partnerId ? ctx.otherTeams.find((t) => t.id === String(partnerId)) : null;
+  if (partnerId && !partner) throw Object.assign(new Error('That trade partner is not in your league'), { status: 400 });
+
+  const result = analyzeTrade(ctx.team, ctx.players, { give, get, partner, levels: ctx.levels });
+  const row = (pid) => playerRow(pid, ctx.players);
+  const mapLineup = (l) => l.starters.map((s) => ({ slot: s.slot, slotLabel: SLOT_LABEL[s.slot] || s.slot, player: s.id ? row(s.id) : null }));
+  return {
+    ...result,
+    week: ctx.week,
+    giveRows: give.map(row),
+    getRows: get.map(row),
+    lineupBefore: mapLineup(result.lineupBefore),
+    lineupAfter: mapLineup(result.lineupAfter),
+    entering: result.entering.map(row),
+    leaving: result.leaving.map(row),
+    suggestedDrops: result.suggestedDrops.map(row),
+    partner: partner && result.valid ? { id: partner.id, name: partner.name, ...result.partner } : null,
   };
 }
 

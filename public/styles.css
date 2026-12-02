@@ -187,3 +187,64 @@ details label { margin-top: 8px; }
   .sidebar { border-right: none; border-bottom: 1px solid var(--line); }
   .hide-sm { display: none; }
 }
+
+/* Page navigation */
+.page-nav { display: flex; gap: 4px; margin-right: auto; margin-left: 28px; }
+.page-nav a { color: var(--muted); text-decoration: none; font-weight: 600; padding: 6px 12px; border-radius: 8px; }
+.page-nav a:hover { color: var(--text); background: var(--panel-2); }
+.page-nav a.active { color: var(--text); background: var(--panel-2); box-shadow: inset 0 -2px 0 var(--accent); }
+
+/* Trade analyzer */
+.partner-row { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
+.partner-row label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.partner-row select { min-width: 260px; color: var(--text); font-size: 14px; }
+.partner-row .hint { flex: 1; min-width: 200px; }
+.trade-sides { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: start; }
+.trade-swap { align-self: center; font-size: 26px; color: var(--muted); }
+.trade-side { display: grid; gap: 10px; margin-bottom: 0; }
+.side-head { display: flex; justify-content: space-between; align-items: baseline; }
+.side-head h3 { font-size: 16px; }
+.side-filter, .trade-side .search-wrap input { width: 100%; }
+.pick-list { display: grid; gap: 4px; max-height: 340px; overflow: auto; padding-right: 2px; }
+.pick { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: var(--panel-2); border: 1px solid transparent; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.pick:hover { border-color: var(--line); }
+.pick.selected { border-color: var(--accent); }
+.pick-check { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); color: var(--muted); font-weight: 800; }
+.pick.selected .pick-check { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.pick-player { flex: 1; min-width: 0; }
+.pick-val { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.analyze-row { display: flex; gap: 12px; align-items: center; margin: 16px 0; }
+
+.verdict-card { display: grid; gap: 16px; }
+.verdict { display: flex; gap: 16px; align-items: center; }
+.verdict-grade { width: 64px; height: 64px; flex: none; border-radius: 14px; display: grid; place-items: center; font-size: 34px; font-weight: 900; background: var(--panel-2); border: 2px solid currentColor; }
+.verdict-grade.g-A { color: var(--good); } .verdict-grade.g-B { color: var(--grade-b); } .verdict-grade.g-C { color: var(--text); }
+.verdict-grade.g-D { color: var(--warn); } .verdict-grade.g-F { color: var(--bad); }
+.verdict-text { font-size: 22px; font-weight: 800; }
+.kpis.compact { margin-bottom: 0; }
+.kpi .value.up, td.up { color: var(--good); }
+.kpi .value.down, td.down { color: var(--bad); }
+.value-bar-wrap { display: grid; gap: 6px; }
+.value-bar-labels { display: flex; justify-content: space-between; font-size: 13px; }
+.value-bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: var(--panel-2); }
+.vb-give { background: var(--bad); }
+.vb-get { background: var(--accent); }
+.feedback { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.feedback li { padding: 8px 10px 8px 30px; border-radius: 6px; background: var(--panel-2); font-size: 13px; line-height: 1.45; position: relative; }
+.feedback li::before { position: absolute; left: 10px; font-weight: 800; }
+.feedback li.good::before { content: "✓"; color: var(--good); }
+.feedback li.bad::before { content: "✕"; color: var(--bad); }
+.feedback li.warn::before { content: "!"; color: var(--warn); }
+.feedback li.neutral::before { content: "•"; color: var(--muted); }
+tr.changed td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.change-row { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.change-row:last-child { border-bottom: none; }
+.change-row > span:first-child { width: 100px; flex: none; font-size: 12px; }
+.analyze-idea { margin-top: 8px; }
+
+@media (max-width: 860px) {
+  .trade-sides { grid-template-columns: 1fr; }
+  .trade-swap { justify-self: center; transform: rotate(90deg); }
+  .topbar { flex-wrap: wrap; gap: 8px; }
+  .page-nav { order: 3; margin-left: 0; width: 100%; }
+}

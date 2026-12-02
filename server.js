@@ -65,6 +65,13 @@ const routes = [
   }],
   ['POST', /^\/api\/teams\/([\w-]+)\/sync$/, async ({ params }) => teams.publicTeam(await teams.syncTeam(params[0]))],
   ['GET', /^\/api\/teams\/([\w-]+)\/dashboard$/, async ({ params, url }) => teams.buildDashboard(params[0], { week: url.searchParams.get('week') })],
+  ['GET', /^\/api\/teams\/([\w-]+)\/trade-setup$/, async ({ params, url }) => teams.tradeSetup(params[0], { week: url.searchParams.get('week') })],
+  ['POST', /^\/api\/teams\/([\w-]+)\/trade$/, async ({ params, body }) => teams.analyzeTeamTrade(params[0], {
+    give: Array.isArray(body.give) ? body.give.map(String) : [],
+    get: Array.isArray(body.get) ? body.get.map(String) : [],
+    partnerId: body.partnerId || null,
+    week: body.week,
+  })],
 
   // Sleeper
   ['POST', /^\/api\/sleeper\/leagues$/, async ({ body }) => sleeper.listLeagues(body.username, body.season)],

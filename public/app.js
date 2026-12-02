@@ -4,7 +4,7 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (n) => (n == null ? '—' : Number(n).toFixed(1));
 
-const state = { teams: [], selectedId: null, week: null, nfl: null, editing: false, dashboard: null };
+const state = { teams: [], selectedId: null, week: null, nfl: null, editing: false, dashboard: null, page: 'dashboard', trade: null };
 const PLATFORM = { manual: 'Manual', sleeper: 'Sleeper', espn: 'ESPN', yahoo: 'Yahoo' };
 const SCORING = { ppr: 'PPR', half: 'Half PPR', std: 'Standard' };
 const SLOT_FIELDS = [['QB', 'QB'], ['RB', 'RB'], ['WR', 'WR'], ['TE', 'TE'], ['FLEX', 'FLEX'], ['SUPER_FLEX', 'SFLEX'], ['K', 'K'], ['DEF', 'DEF']];
@@ -36,9 +36,27 @@ function renderTeamList() {
     )
     .join('');
   $$('button', list).forEach((b) => b.addEventListener('click', () => selectTeam(b.dataset.id)));
-  $('#emptyState').hidden = state.teams.length > 0;
-  $('#dashboard').hidden = state.teams.length === 0;
+  const none = state.teams.length === 0;
+  $('#emptyState').hidden = !none;
+  $('#dashboard').hidden = none || state.page !== 'dashboard';
+  $('#tradePage').hidden = none || state.page !== 'trade';
+  $$('.page-nav a').forEach((a) => a.classList.toggle('active', a.dataset.page === state.page));
 }
+
+// ---------------- Pages (hash routing: #/ = dashboard, #/trade = trade analyzer) ----------------
+function pageFromHash() {
+  return location.hash.startsWith('#/trade') ? 'trade' : 'dashboard';
+}
+function loadCurrentPage() {
+  renderTeamList();
+  if (!state.selectedId) return;
+  if (state.page === 'trade') loadTradePage();
+  else loadDashboard();
+}
+window.addEventListener('hashchange', () => {
+  state.page = pageFromHash();
+  loadCurrentPage();
+});
 
 async function loadTeams() {
   state.teams = await api('/api/teams');
@@ -47,10 +65,10 @@ async function loadTeams() {
 }
 
 async function selectTeam(id) {
+  if (id !== state.selectedId) state.trade = null; // a mock trade belongs to one team
   state.selectedId = id;
   state.editing = false;
-  renderTeamList();
-  await loadDashboard();
+  loadCurrentPage();
 }
 
 // ---------------- Dashboard ----------------
@@ -125,7 +143,8 @@ function renderDashboard() {
             <span class="minus">Give</span>${tr.giveRows.map((p) => playerCell(p, { showOpp: false })).join('<span class="muted">+</span>')}
             <span class="plus">Get</span>${tr.getRows.map((p) => playerCell(p, { showOpp: false })).join('<span class="muted">+</span>')}</div>
             <span class="gain">+${fmt(tr.myGain)}/wk</span></div>
-            <p>${tr.partner ? `<b>${esc(tr.partner.name)}</b> · ` : ''}${esc(tr.reason)}</p></div>`,
+            <p>${tr.partner ? `<b>${esc(tr.partner.name)}</b> · ` : ''}${esc(tr.reason)}</p>
+            <button class="btn small analyze-idea" data-idx="${d.trades.indexOf(tr)}">Open in Trade Analyzer →</button></div>`,
         )
         .join('')
     : `<p class="muted">${d.mode === 'league' ? 'No trades found that help you and look fair to the other team.' : 'No fair-value upgrades found. Add more players or check back after projections update.'}</p>`;
@@ -173,6 +192,11 @@ function renderDashboard() {
     state.week = Number(e.target.value);
     loadDashboard();
   });
+  $$('.analyze-idea').forEach((b) => b.addEventListener('click', () => {
+    const idea = d.trades[Number(b.dataset.idx)];
+    state.trade = { partnerId: idea.partner?.id || '', give: idea.giveRows, get: idea.getRows, result: null, autoRun: true };
+    location.hash = '#/trade';
+  }));
   $('#scoringSel').addEventListener('change', async (e) => {
     await api('/api/teams', { method: 'POST', body: { id: t.id, name: t.name, scoring: e.target.value } });
     await loadTeams();
@@ -182,8 +206,9 @@ function renderDashboard() {
     if (!confirm(`Remove "${t.name}" from this app? (This doesn't change anything on ${PLATFORM[t.platform]}.)`)) return;
     await api(`/api/teams/${t.id}`, { method: 'DELETE' });
     state.selectedId = null;
+    state.trade = null;
     await loadTeams();
-    if (state.selectedId) loadDashboard();
+    loadCurrentPage();
   });
   $('#syncBtn')?.addEventListener('click', async (e) => {
     e.target.disabled = true;
@@ -381,6 +406,268 @@ async function renderYahoo() {
   })));
 }
 
+// ---------------- Trade Analyzer page ----------------
+// state.trade = { setup, partnerId, give: [playerRow], get: [playerRow], result, autoRun }
+const ANY_PLAYER = '__any';
+
+async function loadTradePage() {
+  const el = $('#tradePage');
+  el.hidden = false;
+  el.replaceChildren(spinner());
+  try {
+    const qs = state.week ? `?week=${state.week}` : '';
+    const setup = await api(`/api/teams/${state.selectedId}/trade-setup${qs}`);
+    state.trade = { partnerId: '', give: [], get: [], result: null, ...(state.trade || {}), setup };
+    // Default partner: first league team (or "any player" for manual teams).
+    if (!state.trade.partnerId) state.trade.partnerId = setup.partners[0]?.id || ANY_PLAYER;
+    renderTradePage();
+    if (state.trade.autoRun) {
+      state.trade.autoRun = false;
+      runTrade();
+    }
+  } catch (err) {
+    el.innerHTML = `<div class="card"><h3>Couldn't load the trade analyzer</h3><p class="muted">${esc(err.message)}</p></div>`;
+  }
+}
+
+function tradePartner() {
+  const tr = state.trade;
+  return tr.setup.partners.find((p) => p.id === tr.partnerId) || null;
+}
+
+function pickRow(p, selected, side) {
+  return `<button class="pick ${selected ? 'selected' : ''}" data-side="${side}" data-id="${esc(p.id)}" aria-pressed="${selected}">
+    <span class="pick-check">${selected ? '✓' : '+'}</span>
+    <span class="pick-player">${playerCell(p, { showOpp: false })}</span>
+    <span class="pick-val" title="Trade value: blend of this week and season per-game projection">${p.tradeValue != null ? fmt(p.tradeValue) : ''}</span>
+  </button>`;
+}
+
+function sideTotal(rows) {
+  return rows.reduce((s, p) => s + (p.tradeValue || 0), 0);
+}
+
+function renderTradePage() {
+  const tr = state.trade;
+  const { setup } = tr;
+  const t = setup.team;
+  const partner = tradePartner();
+  const isLeague = setup.partners.length > 0;
+  const giveIds = new Set(tr.give.map((p) => p.id));
+  const getIds = new Set(tr.get.map((p) => p.id));
+  const weeks = Array.from({ length: 18 }, (_, i) => i + 1);
+
+  const chips = (rows, side) => rows.length
+    ? rows.map((p) => `<span class="chip"><span class="pos ${esc(p.pos)}">${esc(p.pos)}</span>${esc(p.name)}<button data-unpick="${side}" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button></span>`).join('')
+    : `<span class="muted">Nobody yet — pick from the list below.</span>`;
+
+  const getList = partner
+    ? partner.players.map((p) => pickRow(p, getIds.has(p.id), 'get')).join('')
+    : `<p class="hint">Search for any NFL player.</p>`;
+
+  $('#tradePage').innerHTML = `
+    <div class="dash-head">
+      <div>
+        <h1>Trade Analyzer</h1>
+        <div class="dash-sub"><span class="badge">${PLATFORM[t.platform]}</span><span>${esc(t.name)}</span><span>Build a mock trade and see how it changes your team.</span></div>
+      </div>
+      <div class="dash-actions">
+        <label class="muted">Week <select id="tradeWeek">${weeks.map((w) => `<option ${w === setup.week ? 'selected' : ''}>${w}</option>`).join('')}</select></label>
+        <button class="btn" id="tradeClear">Clear trade</button>
+      </div>
+    </div>
+
+    <div class="card partner-row">
+      <label>Trade partner
+        <select id="partnerSel">
+          ${setup.partners.map((p) => `<option value="${esc(p.id)}" ${p.id === tr.partnerId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+          <option value="${ANY_PLAYER}" ${tr.partnerId === ANY_PLAYER ? 'selected' : ''}>${isLeague ? 'Any player (skip the partner check)' : 'Any player'}</option>
+        </select>
+      </label>
+      <p class="hint">${partner ? `You'll see whether ${esc(partner.name)} would likely accept.` : isLeague ? 'Without a partner, the analyzer only judges the trade from your side.' : 'Manual team: pick anyone. Link a league to see if a real partner would accept.'}</p>
+    </div>
+
+    <div class="trade-sides">
+      <div class="card trade-side">
+        <div class="side-head"><h3><span class="minus">You give</span></h3><span class="muted">Value ${fmt(sideTotal(tr.give))}</span></div>
+        <div class="chips">${chips(tr.give, 'give')}</div>
+        <input class="side-filter" id="giveFilter" placeholder="Filter your roster…" autocomplete="off" />
+        <div class="pick-list" id="giveList">${setup.myRoster.map((p) => pickRow(p, giveIds.has(p.id), 'give')).join('')}</div>
+      </div>
+      <div class="trade-swap" aria-hidden="true">⇄</div>
+      <div class="card trade-side">
+        <div class="side-head"><h3><span class="plus">You get</span></h3><span class="muted">Value ${fmt(sideTotal(tr.get))}</span></div>
+        <div class="chips">${chips(tr.get, 'get')}</div>
+        ${partner
+          ? '<input class="side-filter" id="getFilter" placeholder="Filter their roster…" autocomplete="off" />'
+          : '<div class="search-wrap"><input id="getSearch" placeholder="Search players, e.g. Puka Nacua" autocomplete="off" /></div>'}
+        <div class="pick-list" id="getList">${getList}</div>
+      </div>
+    </div>
+
+    <div class="analyze-row">
+      <button class="btn primary" id="analyzeBtn" ${tr.give.length && tr.get.length ? '' : 'disabled'}>Analyze trade</button>
+      <span class="muted">${tr.give.length && tr.get.length ? `${tr.give.length}-for-${tr.get.length} trade` : 'Add at least one player to each side.'}</span>
+    </div>
+    <div id="tradeResult">${tr.result ? tradeResultHtml(tr.result) : ''}</div>`;
+
+  // --- events ---
+  $('#tradeWeek').addEventListener('change', (e) => {
+    state.week = Number(e.target.value);
+    tr.result = null;
+    loadTradePage();
+  });
+  $('#tradeClear').addEventListener('click', () => {
+    Object.assign(tr, { give: [], get: [], result: null });
+    renderTradePage();
+  });
+  $('#partnerSel').addEventListener('change', (e) => {
+    tr.partnerId = e.target.value;
+    tr.get = []; // the other side belongs to the old partner
+    tr.result = null;
+    renderTradePage();
+  });
+
+  const findRow = (side, id) => (side === 'give' ? setup.myRoster : partner ? partner.players : tr.searchResults || []).find((p) => p.id === id);
+  $$('.pick').forEach((b) => b.addEventListener('click', () => {
+    const side = b.dataset.side;
+    const list = tr[side];
+    const i = list.findIndex((p) => p.id === b.dataset.id);
+    if (i >= 0) list.splice(i, 1);
+    else list.push(findRow(side, b.dataset.id));
+    tr.result = null;
+    renderTradePage();
+  }));
+  $$('[data-unpick]').forEach((b) => b.addEventListener('click', () => {
+    tr[b.dataset.unpick] = tr[b.dataset.unpick].filter((p) => p.id !== b.dataset.id);
+    tr.result = null;
+    renderTradePage();
+  }));
+
+  const filterList = (input, list) => input?.addEventListener('input', () => {
+    const q = input.value.toLowerCase();
+    $$('.pick', list).forEach((b) => (b.hidden = !b.textContent.toLowerCase().includes(q)));
+  });
+  filterList($('#giveFilter'), $('#giveList'));
+  filterList($('#getFilter'), $('#getList'));
+
+  const search = $('#getSearch');
+  if (search) {
+    let timer;
+    search.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const q = search.value.trim();
+        const box = $('#getList');
+        if (q.length < 2) return (box.innerHTML = '<p class="hint">Search for any NFL player.</p>');
+        const mine = new Set(setup.myRoster.map((p) => p.id));
+        tr.searchResults = (await api(`/api/players/search?q=${encodeURIComponent(q)}`)).filter((p) => !mine.has(p.id));
+        box.innerHTML = tr.searchResults.map((p) => pickRow(p, getIds.has(p.id), 'get')).join('') || '<p class="hint">No players found (players already on your roster are hidden).</p>';
+        $$('.pick', box).forEach((b) => b.addEventListener('click', () => {
+          if (!getIds.has(b.dataset.id)) tr.get.push(findRow('get', b.dataset.id));
+          tr.result = null;
+          renderTradePage();
+        }));
+      }, 200);
+    });
+  }
+
+  $('#analyzeBtn').addEventListener('click', runTrade);
+}
+
+async function runTrade() {
+  const tr = state.trade;
+  const btn = $('#analyzeBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Analyzing…';
+  }
+  try {
+    tr.result = await api(`/api/teams/${state.selectedId}/trade`, {
+      method: 'POST',
+      body: { give: tr.give.map((p) => p.id), get: tr.get.map((p) => p.id), partnerId: tr.partnerId === ANY_PLAYER ? null : tr.partnerId, week: tr.setup.week },
+    });
+  } catch (err) {
+    tr.result = { valid: false, errors: [err.message] };
+  }
+  renderTradePage();
+  $('#tradeResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+const signed = (n) => `${n > 0 ? '+' : ''}${fmt(n)}`;
+const toneOf = (n, eps = 0.3) => (n >= eps ? 'up' : n <= -eps ? 'down' : '');
+
+function tradeResultHtml(r) {
+  if (!r.valid) return `<div class="card"><h3>Can't analyze this trade yet</h3><ul class="advice">${r.errors.map((e) => `<li class="injury">${esc(e)}</li>`).join('')}</ul></div>`;
+  const fairLabel = { even: 'Fair trade', 'you win': 'You win on value', 'they win': 'They win on value' }[r.fairness];
+  const total = r.value.give + r.value.get || 1;
+  const givePct = Math.round((r.value.give / total) * 100);
+  const posKeys = [...new Set([...Object.keys(r.positions.before), ...Object.keys(r.positions.after)])];
+  const ORDER = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
+  posKeys.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+  const likelihood = r.partner ? { likely: 'Likely to accept', possible: 'Might accept', unlikely: 'Unlikely to accept' }[r.partner.likelihood] : null;
+
+  return `
+    <div class="card verdict-card">
+      <div class="verdict">
+        <div class="verdict-grade g-${r.grade}">${r.grade}</div>
+        <div>
+          <div class="verdict-text">${esc(r.verdict)}</div>
+          <div class="muted">${esc(fairLabel)}${r.partner ? ` · ${esc(r.partner.name)}: ${esc(likelihood)}` : ''}</div>
+        </div>
+      </div>
+      <div class="kpis compact">
+        <div class="kpi"><div class="label">Rest-of-season lineup (pts/wk)</div><div class="value ${toneOf(r.my.rosGain)}">${signed(r.my.rosGain)}</div><div class="note">${fmt(r.my.rosBefore)} → ${fmt(r.my.rosAfter)}</div></div>
+        <div class="kpi"><div class="label">Week ${r.week} lineup</div><div class="value ${toneOf(r.my.weekGain)}">${signed(r.my.weekGain)}</div><div class="note">${fmt(r.my.weekBefore)} → ${fmt(r.my.weekAfter)}</div></div>
+        ${r.partner ? `<div class="kpi"><div class="label">${esc(r.partner.name)} (pts/wk)</div><div class="value ${toneOf(r.partner.rosGain)}">${signed(r.partner.rosGain)}</div><div class="note">${esc(likelihood)}</div></div>` : ''}
+      </div>
+      <div class="value-bar-wrap">
+        <div class="value-bar-labels"><span>You give: <b>${fmt(r.value.give)}</b></span><span>You get: <b>${fmt(r.value.get)}</b></span></div>
+        <div class="value-bar" role="img" aria-label="Value given ${fmt(r.value.give)} versus received ${fmt(r.value.get)}">
+          <div class="vb-give" style="width:${givePct}%"></div><div class="vb-get" style="width:${100 - givePct}%"></div>
+        </div>
+        <div class="hint">Value over replacement: how much better each player is than someone you could pick up for free.</div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div>
+        <div class="card"><h3>Feedback</h3>
+          <ul class="feedback">${r.feedback.map((f) => `<li class="${esc(f.tone)}">${esc(f.text)}</li>`).join('')}</ul>
+        </div>
+        <div class="card"><h3>Starting lineup after the trade</h3><div class="card-sub">Week ${r.week} projections</div>
+          <table><thead><tr><th>Slot</th><th>Before</th><th class="num">Pts</th><th>After</th><th class="num">Pts</th></tr></thead><tbody>
+          ${r.lineupAfter.map((s, i) => {
+            const b = r.lineupBefore[i];
+            const changed = (b.player?.id || null) !== (s.player?.id || null);
+            const pts = (p) => (p ? fmt(p.out || p.bye ? 0 : p.projection) : '—');
+            return `<tr class="${changed ? 'changed' : ''}"><td class="slot">${esc(s.slotLabel)}</td><td>${b.player ? esc(b.player.name) : '<span class="muted">Empty</span>'}</td><td class="num">${pts(b.player)}</td>
+              <td>${s.player ? `${changed ? '<span class="plus">▲</span> ' : ''}${esc(s.player.name)}` : '<span class="muted">Empty</span>'}</td><td class="num">${pts(s.player)}</td></tr>`;
+          }).join('')}
+          </tbody></table>
+        </div>
+      </div>
+      <div>
+        <div class="card"><h3>Position impact</h3><div class="card-sub">Projected points from your starters at each position this week</div>
+          <table><thead><tr><th>Pos</th><th class="num">Before</th><th class="num">After</th><th class="num">Change</th></tr></thead><tbody>
+          ${posKeys.map((pos) => {
+            const b = r.positions.before[pos] || 0;
+            const a = r.positions.after[pos] || 0;
+            return `<tr><td><span class="pos ${pos}">${pos}</span></td><td class="num">${fmt(b)}</td><td class="num">${fmt(a)}</td><td class="num ${toneOf(a - b)}">${signed(a - b)}</td></tr>`;
+          }).join('')}
+          </tbody></table>
+        </div>
+        <div class="card"><h3>Lineup changes</h3>
+          ${r.entering.length || r.leaving.length ? `
+            ${r.entering.map((p) => `<div class="change-row"><span class="plus">Starts</span>${playerCell(p, { showOpp: false })}</div>`).join('')}
+            ${r.leaving.map((p) => `<div class="change-row"><span class="minus">Out of lineup</span>${playerCell(p, { showOpp: false })}</div>`).join('')}`
+            : '<p class="muted">Your starting lineup stays the same this week.</p>'}
+          ${r.suggestedDrops.length ? `<div class="subhead">You'd need to drop</div>${r.suggestedDrops.map((p) => `<div class="change-row"><span class="minus">Drop</span>${playerCell(p, { showOpp: false })}</div>`).join('')}` : ''}
+        </div>
+      </div>
+    </div>`;
+}
+
 // ---------------- Light / dark mode ----------------
 // index.html sets the starting theme; this button flips it and remembers the choice.
 function renderThemeToggle() {
@@ -411,6 +698,7 @@ renderThemeToggle();
   } catch {
     state.nfl = { season: String(new Date().getFullYear()), week: 1 };
   }
+  state.page = pageFromHash();
   await loadTeams();
-  if (state.selectedId) loadDashboard();
+  loadCurrentPage();
 })();

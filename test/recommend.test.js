@@ -1,6 +1,6 @@
 // Unit tests for the recommendation engine. Run with: npm test
 import assert from 'node:assert/strict';
-import { optimalLineup, waiverRecommendations, tradeRecommendations, replacementLevels, startSitAdvice } from '../src/recommend.js';
+import { optimalLineup, waiverRecommendations, tradeRecommendations, replacementLevels, startSitAdvice, analyzeTrade } from '../src/recommend.js';
 
 let n = 0;
 const P = (id, pos, projection, extra = {}) => ({ id, name: id, pos, projection, seasonProjection: projection * 17, hasProjection: true, confidence: 'high', spread: 0, ...extra });
@@ -55,6 +55,35 @@ test('league trades improve my lineup without making the partner worse', () => {
     assert.ok(t.myGain > 0);
     assert.ok(t.theirGain >= -0.5);
   }
+});
+
+test('trade analyzer: upgrade at a weak spot grades well and partner acceptance is estimated', () => {
+  const other = { id: 't2', name: 'Rival', playerIds: ['oRB', 'oWR', 'oQB', 'oTE'] };
+  const levels = replacementLevels(Object.values(players), slots, 2);
+  const r = analyzeTrade(team, players, { give: ['qb2', 'rb3'], get: ['oRB'], partner: other, levels });
+  assert.equal(r.valid, true);
+  assert.ok(r.my.rosGain > 0, 'getting a 17-pt RB for a backup QB and RB3 should help');
+  assert.ok(['A', 'B'].includes(r.grade));
+  assert.ok(['likely', 'possible', 'unlikely'].includes(r.partner.likelihood));
+  assert.ok(r.entering.includes('oRB'));
+  assert.ok(r.feedback.some((f) => /Consolidation/.test(f.text)));
+});
+
+test('trade analyzer: giving a stud for a scrub grades badly', () => {
+  const levels = replacementLevels(Object.values(players), slots, 2);
+  const r = analyzeTrade(team, players, { give: ['qb1'], get: ['faWR'], levels });
+  assert.equal(r.valid, true);
+  assert.ok(r.my.rosGain < 0);
+  assert.ok(['D', 'F'].includes(r.grade));
+  assert.equal(r.fairness, 'they win');
+});
+
+test('trade analyzer: rejects players that are on the wrong side', () => {
+  const levels = replacementLevels(Object.values(players), slots, 2);
+  const other = { id: 't2', name: 'Rival', playerIds: ['oRB'] };
+  const r = analyzeTrade(team, players, { give: ['faRB'], get: ['wr1', 'oWR'], partner: other, levels });
+  assert.equal(r.valid, false);
+  assert.equal(r.errors.length, 3); // faRB not mine, wr1 already mine, oWR not on Rival
 });
 
 console.log(`\n${n} tests passed`);

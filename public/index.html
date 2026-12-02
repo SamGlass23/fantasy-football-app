@@ -17,6 +17,10 @@
 <body>
   <header class="topbar">
     <div class="brand"><span class="logo">🏈</span> Fantasy Football Assistant</div>
+    <nav class="page-nav" aria-label="Pages">
+      <a href="#/" data-page="dashboard">Dashboard</a>
+      <a href="#/trade" data-page="trade">Trade Analyzer</a>
+    </nav>
     <div class="topbar-right">
       <div class="week" id="weekInfo"></div>
       <button class="btn small theme-toggle" id="themeToggle" type="button"></button>
@@ -39,6 +43,7 @@
         <button class="btn primary" id="emptyAddBtn">Add your first team</button>
       </section>
       <section id="dashboard" hidden></section>
+      <section id="tradePage" hidden></section>
     </main>
   </div>
 

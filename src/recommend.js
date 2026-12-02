@@ -296,6 +296,153 @@ export function tradeRecommendations(team, players, { otherTeams = null, market 
   return out;
 }
 
+/** Projected points from starters at each position, e.g. { QB: 20.8, RB: 36.9, ... }. */
+function pointsByPosition(lineup, players) {
+  const out = {};
+  for (const s of lineup.starters) if (s.id) out[players[s.id].pos] = round1((out[players[s.id].pos] || 0) + s.score);
+  return out;
+}
+
+/** How many players at a position a lineup needs to start, counting flex slots as a share. */
+function startersNeeded(slots, pos) {
+  return Object.entries(slots).reduce((n, [slot, count]) => n + ((SLOT_ELIGIBLE[slot] || []).length === 1 && SLOT_ELIGIBLE[slot][0] === pos ? count : 0), 0);
+}
+
+/**
+ * Mock trade analysis. Compares my team before and after (this week and rest of season),
+ * checks fairness by value over replacement, estimates whether a league partner would accept,
+ * and writes plain-English feedback.
+ */
+export function analyzeTrade(team, players, { give = [], get = [], partner = null, levels }) {
+  const errors = [];
+  const mine = team.playerIds.filter((id) => players[id]);
+  if (!give.length && !get.length) errors.push('Add at least one player to each side of the trade.');
+  else if (!give.length) errors.push('Add the player(s) you would give up.');
+  else if (!get.length) errors.push('Add the player(s) you would receive.');
+  const notMine = give.filter((id) => !mine.includes(id));
+  if (notMine.length) errors.push(`${notMine.map((id) => players[id].name).join(', ')} ${notMine.length > 1 ? 'are' : 'is'} not on your roster.`);
+  const alreadyMine = get.filter((id) => mine.includes(id));
+  if (alreadyMine.length) errors.push(`${alreadyMine.map((id) => players[id].name).join(', ')} ${alreadyMine.length > 1 ? 'are' : 'is'} already on your roster.`);
+  if (partner) {
+    const notTheirs = get.filter((id) => !partner.playerIds.includes(id));
+    if (notTheirs.length) errors.push(`${notTheirs.map((id) => players[id].name).join(', ')} ${notTheirs.length > 1 ? 'are' : 'is'} not on ${partner.name}'s roster.`);
+  }
+  if (errors.length) return { valid: false, errors };
+
+  const slots = team.rosterSlots;
+  const after = mine.filter((id) => !give.includes(id)).concat(get);
+  const lineupBefore = optimalLineup(mine, slots, players);
+  const lineupAfter = optimalLineup(after, slots, players);
+  const rosBefore = optimalLineup(mine, slots, players, tradeValue).total;
+  const rosAfter = optimalLineup(after, slots, players, tradeValue).total;
+  const weekGain = round1(lineupAfter.total - lineupBefore.total);
+  const rosGain = round1(rosAfter - rosBefore);
+
+  const sumVorp = (ids) => round1(ids.reduce((s, id) => s + Math.max(0, vorp(players[id], levels)), 0));
+  const sumValue = (ids) => round1(ids.reduce((s, id) => s + tradeValue(players[id]), 0));
+  const giveVorp = sumVorp(give);
+  const getVorp = sumVorp(get);
+
+  // The partner's side, if this is a real league team.
+  let partnerResult = null;
+  if (partner) {
+    const theirs = partner.playerIds.filter((id) => players[id]);
+    const theirAfter = theirs.filter((id) => !get.includes(id)).concat(give);
+    const before = optimalLineup(theirs, slots, players, tradeValue).total;
+    const afterT = optimalLineup(theirAfter, slots, players, tradeValue).total;
+    const gain = round1(afterT - before);
+    partnerResult = {
+      rosBefore: round1(before),
+      rosAfter: round1(afterT),
+      rosGain: gain,
+      likelihood: gain >= 0.5 ? 'likely' : gain >= -0.5 ? 'possible' : 'unlikely',
+    };
+  }
+
+  // Grade the deal for me, mostly on rest-of-season lineup value.
+  const score = rosGain + 0.25 * weekGain;
+  const grade = score >= 2 ? 'A' : score >= 0.8 ? 'B' : score >= -0.3 ? 'C' : score >= -1.5 ? 'D' : 'F';
+  const verdict = { A: 'Smash accept', B: 'Good for you', C: 'Roughly even', D: 'Slightly bad for you', F: 'Decline' }[grade];
+
+  // Fairness from a neutral point of view (value over replacement on each side).
+  const bigger = Math.max(giveVorp, getVorp);
+  const fairness = bigger < 0.5 ? 'even' : Math.abs(giveVorp - getVorp) / bigger <= 0.15 ? 'even' : getVorp > giveVorp ? 'you win' : 'they win';
+
+  // Roster size after the trade.
+  const rosterLimit = expandSlots(slots).length + (team.benchSize ?? DEFAULT_BENCH);
+  const overBy = after.length - rosterLimit;
+  const startersAfter = new Set(lineupAfter.starters.map((s) => s.id));
+  const suggestedDrops = overBy > 0
+    ? after.filter((id) => !startersAfter.has(id) && !get.includes(id)).sort((a, b) => tradeValue(players[a]) - tradeValue(players[b])).slice(0, overBy)
+    : [];
+
+  const startersBefore = new Set(lineupBefore.starters.map((s) => s.id));
+  const entering = [...startersAfter].filter((id) => id && !startersBefore.has(id));
+  const leaving = [...startersBefore].filter((id) => id && !startersAfter.has(id));
+
+  // ---- Feedback, most important first ----
+  const feedback = [];
+  const add = (tone, text) => feedback.push({ tone, text });
+  const names = (ids) => ids.map((id) => players[id].name).join(' + ');
+
+  if (rosGain >= 0.3) add('good', `Your starting lineup gets stronger for the rest of the season: +${rosGain} projected pts per week.`);
+  else if (rosGain <= -0.3) add('bad', `Your starting lineup gets weaker for the rest of the season: ${rosGain} projected pts per week.`);
+  else add('neutral', 'Your rest-of-season starting lineup barely changes — this is mostly a depth move.');
+
+  if (Math.abs(weekGain) >= 0.5) add(weekGain > 0 ? 'good' : 'bad', `This week: ${weekGain > 0 ? '+' : ''}${weekGain} projected pts for your lineup.`);
+
+  if (fairness === 'you win') add('good', `You're getting more value than you give up (${getVorp} vs ${giveVorp} value over replacement).`);
+  else if (fairness === 'they win') add('bad', `You're giving up more value than you get back (${giveVorp} vs ${getVorp} value over replacement)${rosGain > 0.3 ? ' — but it fills a need, so it can still be worth it' : ''}.`);
+  else add('neutral', `Fair value on both sides (${giveVorp} vs ${getVorp} value over replacement).`);
+
+  if (give.length > get.length && getVorp > 0) add('neutral', `Consolidation trade: you turn ${give.length} players into ${get.length}. Stars win weeks, but check you still have bench depth for byes and injuries.`);
+  if (get.length > give.length) add('neutral', `You receive ${get.length} players for ${give.length}. More depth, but only helps if they crack your lineup.`);
+
+  for (const id of get) {
+    const p = players[id];
+    if (p.injury === 'IR' || p.injury === 'PUP') add('bad', `${p.name} is on ${p.injury}. Their value depends on when they return.`);
+    else if (isOut(p)) add('warn', `${p.name} is listed ${p.injury} this week.`);
+    else if (p.injury) add('warn', `${p.name} is ${p.injury} — check the injury report.`);
+    if (p.bye) add('warn', `${p.name} is on bye this week.`);
+    if (p.confidence === 'low' && p.projection > 0) add('warn', `Projection sites disagree on ${p.name} (spread ${p.spread} pts), so treat their value as uncertain.`);
+  }
+
+  // Thin depth at a position after the trade?
+  for (const pos of new Set(give.map((id) => players[id].pos))) {
+    const need = startersNeeded(slots, pos);
+    const left = after.filter((id) => players[id].pos === pos).length;
+    if (need && left < need) add('bad', `You'd have only ${left} ${pos}${left === 1 ? '' : 's'} left but need ${need} to fill your lineup.`);
+    else if (need && left === need && !['K', 'DEF'].includes(pos)) add('warn', `No ${pos} depth left after this trade — one injury or bye leaves a hole.`);
+  }
+
+  if (overBy > 0) add('warn', `Your roster would be ${overBy} over the limit. Likely drop${overBy > 1 ? 's' : ''}: ${names(suggestedDrops)}.`);
+
+  if (partnerResult) {
+    const g = partnerResult.rosGain;
+    if (partnerResult.likelihood === 'likely') add('good', `${partner.name}'s lineup also improves (+${g}/wk), so they have a real reason to accept.`);
+    else if (partnerResult.likelihood === 'possible') add('neutral', `${partner.name}'s lineup barely changes (${g >= 0 ? '+' : ''}${g}/wk) — they may accept if they like the players.`);
+    else add('bad', `${partner.name}'s lineup gets worse (${g}/wk), so expect them to say no or counter.`);
+  }
+
+  return {
+    valid: true,
+    errors: [],
+    grade,
+    verdict,
+    fairness,
+    my: { weekBefore: lineupBefore.total, weekAfter: lineupAfter.total, weekGain, rosBefore: round1(rosBefore), rosAfter: round1(rosAfter), rosGain },
+    partner: partnerResult,
+    value: { give: giveVorp, get: getVorp, giveRaw: sumValue(give), getRaw: sumValue(get) },
+    positions: { before: pointsByPosition(lineupBefore, players), after: pointsByPosition(lineupAfter, players) },
+    lineupBefore,
+    lineupAfter,
+    entering,
+    leaving,
+    suggestedDrops,
+    feedback,
+  };
+}
+
 /** Grade each starting position against the rest of the league (or a typical 12-team league). */
 export function positionGrades(team, players, { otherTeams = null, allPlayers = [] } = {}) {
   const mine = optimalLineup(team.playerIds, team.rosterSlots, players).starters;
