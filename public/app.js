@@ -373,13 +373,36 @@ $('#sleeperFind').addEventListener('click', (e) => busy(e.target, async () => {
 $('#espnFind').addEventListener('click', (e) => busy(e.target, async () => {
   const body = { leagueId: $('#espnLeague').value.trim(), season: state.nfl.season, espnS2: $('#espnS2').value.trim(), swid: $('#espnSwid').value.trim() };
   if (!body.leagueId) throw new Error('Enter your ESPN league ID');
-  const res = await api('/api/espn/teams', { method: 'POST', body });
+  const res = await api('/api/espn/teams', { method: 'POST', body }).catch((err) => {
+    // Private league: open the cookie instructions so the next step is right there.
+    if (/private/i.test(err.message)) $('#espnCookies').open = true;
+    throw err;
+  });
   const box = $('#espnResults');
   box.innerHTML = `<p class="hint">${esc(res.leagueName)} — which team is yours?</p>` + res.teams.map((t) => `<button data-id="${esc(t.id)}"><b>${esc(t.name)}</b> <span class="muted">${esc(t.abbrev || '')}</span></button>`).join('');
   $$('button', box).forEach((b) => b.addEventListener('click', () => busy(b, async () => {
     finishImport(await api('/api/espn/import', { method: 'POST', body: { ...body, teamId: b.dataset.id } }));
   })));
 }));
+
+// ESPN cookie instructions: one set of steps per browser, opening on the one being used.
+function showBrowserSteps(browser) {
+  $$('.browser-tab').forEach((b) => {
+    const on = b.dataset.browser === browser;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on);
+  });
+  $$('.browser-steps').forEach((p) => (p.hidden = p.dataset.browserPanel !== browser));
+}
+function detectBrowser() {
+  const ua = navigator.userAgent;
+  if (/Edg\//.test(ua)) return 'edge';
+  if (/Firefox\//.test(ua)) return 'firefox';
+  if (/Safari\//.test(ua) && !/Chrome\/|Chromium\//.test(ua)) return 'safari';
+  return 'chrome';
+}
+$$('.browser-tab').forEach((b) => b.addEventListener('click', () => showBrowserSteps(b.dataset.browser)));
+showBrowserSteps(detectBrowser());
 
 // NFL Fantasy moved to ESPN in 2026, so its tab just points people to the ESPN tab.
 $('#nflToEspn').addEventListener('click', () => $('.tab[data-tab="espn"]').click());

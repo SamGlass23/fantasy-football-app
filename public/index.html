@@ -82,9 +82,66 @@
       <p class="hint">Moved from NFL Fantasy? Your league is on ESPN now, so connect it here.</p>
       <p class="hint">Find the league ID in your league's URL: <code>fantasy.espn.com/football/league?leagueId=<b>123456</b></code></p>
       <label>League ID <input id="espnLeague" inputmode="numeric" /></label>
-      <details>
+      <details id="espnCookies">
         <summary>Private league? Add your ESPN cookies</summary>
-        <p class="hint">While logged in on espn.com, open browser DevTools → Application → Cookies → espn.com and copy <code>espn_s2</code> and <code>SWID</code>. They're saved only on this computer.</p>
+        <p class="hint">Private leagues need two cookies, <code>espn_s2</code> and <code>SWID</code>, from your browser while you're signed in to ESPN. They're saved only on this computer. Pick your browser:</p>
+        <div class="browser-tabs" role="tablist" aria-label="Your browser">
+          <button type="button" class="browser-tab" data-browser="chrome" role="tab">Chrome</button>
+          <button type="button" class="browser-tab" data-browser="edge" role="tab">Edge</button>
+          <button type="button" class="browser-tab" data-browser="safari" role="tab">Safari</button>
+          <button type="button" class="browser-tab" data-browser="firefox" role="tab">Firefox</button>
+        </div>
+
+        <div class="browser-steps" data-browser-panel="chrome" hidden>
+          <div class="steps-head"><b>Chrome</b><kbd>F12</kbd></div>
+          <ol>
+            <li>Open <a href="https://fantasy.espn.com" target="_blank" rel="noopener">fantasy.espn.com</a> and make sure you are signed in.</li>
+            <li>Click the three vertical dots at the top right of Chrome, just past the address bar.</li>
+            <li>Choose <b>More tools</b>, then <b>Developer tools</b>. A panel opens at the side or bottom of the window. Pressing F12 does exactly the same thing.</li>
+            <li>Along the top of that panel, click <b>Application</b>. If you cannot see it, click the double arrow at the end of the tab row to reveal the tabs that did not fit.</li>
+            <li>In the panel's left column, under <b>Storage</b>, click the arrow beside <b>Cookies</b>, then click <b>espn.com</b>.</li>
+            <li>The list that appears is your cookies. Find <code>espn_s2</code> and <code>SWID</code>, then copy the Value beside each one.</li>
+          </ol>
+        </div>
+
+        <div class="browser-steps" data-browser-panel="edge" hidden>
+          <div class="steps-head"><b>Edge</b><kbd>F12</kbd></div>
+          <ol>
+            <li>Open <a href="https://fantasy.espn.com" target="_blank" rel="noopener">fantasy.espn.com</a> and make sure you are signed in.</li>
+            <li>Click the three horizontal dots at the top right of Edge.</li>
+            <li>Choose <b>More tools</b>, then <b>Developer tools</b>. Pressing F12 does the same thing.</li>
+            <li>Click <b>Application</b> along the top of the panel, using the double arrow at the end of the tab row if it is hidden.</li>
+            <li>In the left column, under <b>Storage</b>, expand <b>Cookies</b> and click <b>espn.com</b>.</li>
+            <li>Find <code>espn_s2</code> and <code>SWID</code> in the list, then copy the Value beside each one.</li>
+          </ol>
+        </div>
+
+        <div class="browser-steps" data-browser-panel="safari" hidden>
+          <div class="steps-head"><b>Safari</b><kbd>Option + Cmd + I</kbd></div>
+          <ol>
+            <li>Open the <b>Safari</b> menu, then <b>Settings</b>, then the <b>Advanced</b> tab.</li>
+            <li>Tick <b>"Show features for web developers"</b>. Older versions of Safari call this "Show Develop menu in menu bar".</li>
+            <li>Open <a href="https://fantasy.espn.com" target="_blank" rel="noopener">fantasy.espn.com</a> and make sure you are signed in.</li>
+            <li>In the <b>Develop</b> menu that has now appeared, choose <b>Show Web Inspector</b>.</li>
+            <li>Click <b>Storage</b> along the top of the inspector. Safari calls this tab Storage rather than Application.</li>
+            <li>Choose <b>Cookies</b> in the left column, click <b>espn.com</b>, then copy the value beside <code>espn_s2</code> and beside <code>SWID</code>.</li>
+          </ol>
+          <p class="callout">Safari hides these tools until you turn them on, so the keyboard shortcut does nothing at all until you have ticked that box. This is the step people miss.</p>
+        </div>
+
+        <div class="browser-steps" data-browser-panel="firefox" hidden>
+          <div class="steps-head"><b>Firefox</b><kbd>F12</kbd></div>
+          <ol>
+            <li>Open <a href="https://fantasy.espn.com" target="_blank" rel="noopener">fantasy.espn.com</a> and make sure you are signed in.</li>
+            <li>Click the three stacked lines at the top right of Firefox.</li>
+            <li>Choose <b>More tools</b>, then <b>Web Developer Tools</b>. Pressing F12 does the same thing.</li>
+            <li>Click <b>Storage</b> along the top of the panel. Firefox calls this tab Storage rather than Application.</li>
+            <li>In the left column, expand <b>Cookies</b> and click <b>espn.com</b>.</li>
+            <li>Find <code>espn_s2</code> and <code>SWID</code>, then copy the value beside each one.</li>
+          </ol>
+        </div>
+
+        <p class="hint">Paste them below. <code>SWID</code> looks like <code>{1A2B3C4D-...}</code>; the curly braces are optional.</p>
         <label>espn_s2 <input id="espnS2" autocomplete="off" /></label>
         <label>SWID <input id="espnSwid" autocomplete="off" placeholder="{XXXXXXXX-...}" /></label>
       </details>

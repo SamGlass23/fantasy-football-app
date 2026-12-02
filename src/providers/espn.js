@@ -20,7 +20,7 @@ async function fetchLeague({ leagueId, season, espnS2, swid }) {
     return await fetchJson(url, { headers: headersFor({ espnS2, swid }) });
   } catch (err) {
     if (err.status === 401 || err.status === 403) {
-      throw new Error('ESPN says this league is private. Add your espn_s2 and SWID cookies (see the help text) and try again.');
+      throw new Error('ESPN says this league is private. Add your espn_s2 and SWID cookies using the steps below, then try again.');
     }
     if (err.status === 404) throw new Error(`ESPN league ${leagueId} was not found for ${season}.`);
     throw err;
