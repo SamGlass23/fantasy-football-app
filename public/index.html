@@ -40,7 +40,7 @@
     <main id="main">
       <section class="empty-state" id="emptyState">
         <h1>Connect your fantasy team</h1>
-        <p>Link a league from Sleeper or ESPN (including leagues moved over from NFL Fantasy), or type your roster in by hand. You'll get one blended projection from multiple sites, your best lineup, and waiver and trade ideas.</p>
+        <p>Link a league from Sleeper or ESPN, or type your roster in by hand. You'll get one blended projection from multiple sites, your best lineup, and waiver and trade ideas.</p>
         <button class="btn primary" id="emptyAddBtn">Add your first team</button>
       </section>
       <section id="dashboard" hidden></section>
@@ -59,7 +59,6 @@
       <button class="tab active" data-tab="manual">Manual</button>
       <button class="tab" data-tab="sleeper">Sleeper</button>
       <button class="tab" data-tab="espn">ESPN</button>
-      <button class="tab" data-tab="nfl">NFL Fantasy</button>
     </div>
 
     <div class="tab-panel" data-panel="manual">
@@ -79,7 +78,6 @@
     </div>
 
     <div class="tab-panel" data-panel="espn" hidden>
-      <p class="hint">Moved from NFL Fantasy? Your league is on ESPN now, so connect it here.</p>
       <p class="hint">Find the league ID in your league's URL: <code>fantasy.espn.com/football/league?leagueId=<b>123456</b></code></p>
       <label>League ID <input id="espnLeague" inputmode="numeric" /></label>
       <details id="espnCookies">
@@ -149,15 +147,6 @@
       <div id="espnResults" class="choice-list"></div>
     </div>
 
-    <div class="tab-panel" data-panel="nfl" hidden>
-      <p class="hint"><b>NFL Fantasy leagues now live on ESPN.</b> Starting with the 2026 season, NFL.com no longer hosts fantasy leagues, and ESPN Fantasy is the NFL's official fantasy game.</p>
-      <ol class="hint">
-        <li>If you haven't yet, move your league with ESPN's migration tool at <a href="https://www.espn.com/fantasy/" target="_blank" rel="noopener">espn.com/fantasy</a> (use the email from your NFL Fantasy account).</li>
-        <li>Open the league on ESPN and copy the <code>leagueId</code> number from its URL.</li>
-        <li>Connect it on the ESPN tab.</li>
-      </ol>
-      <button class="btn primary" id="nflToEspn" type="button">Connect on the ESPN tab →</button>
-    </div>
 
     <p class="error" id="addError" hidden></p>
   </dialog>

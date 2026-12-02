@@ -21,7 +21,6 @@ Run the recommendation-engine tests with `npm test`.
 | **Manual** | Nothing | Type a team name, then search and add players. Set lineup slots (QB/RB/WR/TE/FLEX/SFLEX/K/DEF) and bench size. |
 | **Sleeper** | Your Sleeper username | Fully public API. Pick the league; your roster is detected automatically. |
 | **ESPN** | League ID (from the league URL) | Public leagues work as-is. Private leagues also need your `espn_s2` and `SWID` cookies from espn.com (stored only in `data/teams.json` on your computer). |
-| **NFL Fantasy** | Your league's new ESPN league ID | NFL.com stopped hosting fantasy leagues in 2026 and moved them to ESPN. Migrate your league on ESPN, then connect it on the ESPN tab. The app's NFL Fantasy tab walks you through it. |
 
 Linked leagues can be re-synced any time with **↻ Sync league**. The app only reads from these sites; it never makes moves on your behalf.
 
@@ -31,6 +30,7 @@ For the selected week, the server pulls:
 
 - **Sleeper** weekly and season projections (PPR, half-PPR and standard).
 - **ESPN** weekly and season projections from ESPN's default PPR scoring; half-PPR and standard are derived by subtracting projected receptions.
+- **CBS Sports** weekly projections, read from the public tables at cbssports.com/fantasy/football/stats (CBS has no public projections API). CBS publishes PPR and non-PPR; half-PPR is their average. CBS only covers the current week and the weeks it has already projected, so past weeks and far-off weeks blend Sleeper + ESPN only.
 
 All players are matched onto Sleeper player IDs (by site ID when available, otherwise name + position + team). The **Blended** projection is a weighted average of every source that has a number for the player (weights in `SOURCE_WEIGHTS`, `src/projections.js`). The dashboard also shows the spread between sites as a confidence rating — a wide spread means the sites disagree, so check the news.
 
@@ -39,7 +39,7 @@ All players are matched onto Sleeper player IDs (by site ID when available, othe
 Pick a week and a position (QB, RB, WR, TE, FLEX, K, DEF):
 
 - **Past weeks** rank players by the fantasy points they actually scored (from Sleeper's stat feed), next to what they were projected and where they were projected to rank, plus the week's top scorer, biggest surprise and biggest bust.
-- **This week and future weeks** rank players by the blended Sleeper + ESPN projection and list the teams on bye.
+- **This week and future weeks** rank players by the blended Sleeper + ESPN + CBS projection and list the teams on bye.
 
 Players on your selected team are highlighted. For linked leagues you can show only players who are still available.
 
@@ -55,7 +55,7 @@ Players on your selected team are highlighted. For linked leagues you can show o
 ```
 server.js               HTTP server + JSON API (no framework)
 src/players.js          Sleeper player DB, cross-site player matching, search
-src/projections.js      Sleeper + ESPN projection fetch, blending
+src/projections.js      Sleeper + ESPN + CBS projection fetch, blending
 src/providers/*.js      Sleeper / ESPN league import
 src/recommend.js        Lineup, waiver, trade, grade logic
 src/teams.js            Saved teams (data/teams.json) and dashboard builder
@@ -65,6 +65,6 @@ test/                   Unit tests for the recommendation engine
 
 ## Limitations
 
-- Sleeper and ESPN endpoints used here are unofficial and can change without notice.
+- Sleeper and ESPN endpoints used here are unofficial and can change without notice. CBS projections are read from its web pages, so a CBS redesign can break that source (the app then blends the other two).
+- CBS leagues can't be linked: CBS has no supported API for reading leagues. Add a CBS roster with the Manual tab.
 - Trade value uses a mix of this week's projection and season-long per-game projection; it does not yet account for schedule or bye weeks.
-- NFL Fantasy has no separate connection: its leagues now live on ESPN, and its old data feed was shut down.

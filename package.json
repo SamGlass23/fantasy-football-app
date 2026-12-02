@@ -1,7 +1,7 @@
 {
   "name": "fantasy-football-app",
   "version": "1.0.0",
-  "description": "Connect fantasy football teams (manual, Sleeper, ESPN incl. former NFL Fantasy leagues), get blended projections and waiver/trade recommendations.",
+  "description": "Connect fantasy football teams (manual, Sleeper, ESPN), get blended Sleeper/ESPN/CBS projections and waiver/trade recommendations.",
   "type": "module",
   "main": "server.js",
   "scripts": {

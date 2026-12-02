@@ -1,4 +1,4 @@
-// Pulls projections from Sleeper and ESPN, maps them onto Sleeper ids,
+// Pulls projections from Sleeper, ESPN and CBS Sports, maps them onto Sleeper ids,
 // and blends them into one number per player.
 import { fetchJson, normalizeTeam, round1 } from './util.js';
 import { loadPlayers, matchPlayer, getPlayer } from './players.js';
@@ -16,7 +16,7 @@ export const ESPN_TEAMS = {
 };
 
 // How much each source counts in the blend. Sources that are missing for a player are skipped.
-export const SOURCE_WEIGHTS = { sleeper: 1, espn: 1 };
+export const SOURCE_WEIGHTS = { sleeper: 1, espn: 1, cbs: 1 };
 
 async function cached(key, fn, maxAge = CACHE_MS) {
   const hit = cache.get(key);
@@ -117,17 +117,85 @@ async function fetchEspn(season, week) {
   return out;
 }
 
+// ---------- CBS Sports ----------
+// CBS has no public projections API, but its fantasy stats pages are public HTML tables with a
+// fantasy-points column. It publishes PPR and non-PPR; half-PPR is the average of the two.
+const CBS_POSITIONS = { QB: 'QB', RB: 'RB', WR: 'WR', TE: 'TE', K: 'K', DST: 'DEF' };
+const CBS_FORMATS = { ppr: 'ppr', std: 'nonppr' };
+
+const stripTags = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/\s+/g, ' ').trim();
+
+/** One CBS projections table → [{ name, pos, team, pts }]. */
+async function cbsPage(season, week, cbsPos, format) {
+  return cached(`cbs:${season}:${week}:${cbsPos}:${format}`, async () => {
+    const url = `https://www.cbssports.com/fantasy/football/stats/${cbsPos}/${season}/${week}/projections/${format}/`;
+    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; fantasy-football-app/1.0)', Accept: 'text/html' } });
+    if (!res.ok) throw new Error(`${res.status} from cbssports.com`);
+    const html = await res.text();
+    const start = html.indexOf('<table');
+    if (start < 0) throw new Error('CBS page layout changed (no projections table found)');
+    const table = html.slice(start, html.indexOf('</table>', start));
+    const rows = [];
+    for (const [, row] of table.matchAll(/<tr class="TableBase-bodyTr[^"]*">([\s\S]*?)<\/tr>/g)) {
+      const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]);
+      if (cells.length < 3) continue;
+      const pts = Number(stripTags(cells.at(-2))); // columns end with "fpts" then "fppg"
+      if (!Number.isFinite(pts)) continue;
+      const pos = CBS_POSITIONS[cbsPos];
+      if (pos === 'DEF') {
+        const team = cells[0].match(/\/nfl\/teams\/([A-Z]{2,3})\//)?.[1];
+        if (team) rows.push({ name: team, pos, team, pts });
+      } else {
+        const long = cells[0].match(/CellPlayerName--long[\s\S]*?<a [^>]*>([^<]+)<\/a>[\s\S]*?CellPlayerName-team">([^<]+)</);
+        if (long) rows.push({ name: stripTags(long[1]), pos, team: stripTags(long[2]), pts });
+      }
+    }
+    return rows;
+  });
+}
+
+const signature = (rows) => rows.slice(0, 15).map((r) => `${r.name}:${r.pts}`).join('|');
+
+async function fetchCbs(season, week) {
+  const state = await getNflState();
+  const currentWeek = Number(state.display_week || state.week) || 1;
+  if (Number(week) < currentWeek) throw new Error('CBS only publishes projections for this week and upcoming weeks');
+
+  const out = {};
+  let positionsWithData = 0;
+  await Promise.all(Object.keys(CBS_POSITIONS).map(async (cbsPos) => {
+    const [ppr, std] = await Promise.all([cbsPage(season, week, cbsPos, CBS_FORMATS.ppr), cbsPage(season, week, cbsPos, CBS_FORMATS.std)]);
+    // For weeks CBS hasn't projected yet, its pages quietly show the current week instead.
+    // Compare with the current week and skip the position if the numbers are identical.
+    if (Number(week) !== currentWeek) {
+      const current = await cbsPage(season, currentWeek, cbsPos, CBS_FORMATS.ppr);
+      if (signature(current) === signature(ppr)) return;
+    }
+    if (!ppr.length) return;
+    positionsWithData++;
+    const stdByKey = new Map(std.map((r) => [`${r.name}|${r.team}`, r.pts]));
+    for (const r of ppr) {
+      const id = matchPlayer({ name: r.name, pos: r.pos, team: r.team });
+      if (!id) continue;
+      const s = stdByKey.get(`${r.name}|${r.team}`) ?? r.pts;
+      out[id] = { week: { ppr: r.pts, half: (r.pts + s) / 2, std: s } };
+    }
+  }));
+  if (!positionsWithData) throw new Error(`CBS hasn't published Week ${week} projections yet`);
+  return out;
+}
+
 /**
  * Fetches (and caches) the public projection sources for a week.
- * Returns { players: { [sleeperId]: { sleeper, espn } }, sources: { sleeper: {ok, count, error}, espn: {...} } }
+ * Returns { players: { [sleeperId]: { sleeper, espn, cbs } }, sources: { sleeper: {ok, count, error}, ... } }
  */
 export async function getProjections(season, week) {
   await loadPlayers();
   return cached(`proj:${season}:${week}`, async () => {
-    const [sleeper, espn] = await Promise.allSettled([fetchSleeper(season, week), fetchEspn(season, week)]);
+    const [sleeper, espn, cbs] = await Promise.allSettled([fetchSleeper(season, week), fetchEspn(season, week), fetchCbs(season, week)]);
     const players = {};
     const sources = {};
-    for (const [name, result] of [['sleeper', sleeper], ['espn', espn]]) {
+    for (const [name, result] of [['sleeper', sleeper], ['espn', espn], ['cbs', cbs]]) {
       if (result.status === 'fulfilled') {
         sources[name] = { ok: true, count: Object.keys(result.value).length };
         for (const [id, v] of Object.entries(result.value)) {

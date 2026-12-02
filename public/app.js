@@ -102,14 +102,14 @@ function playerCell(p, { showOpp = true } = {}) {
 }
 
 function projCells(p) {
-  if (!p) return '<td class="num">—</td><td class="num">—</td><td class="num blend">—</td>';
+  if (!p) return '<td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num blend">—</td>';
   const s = p.sources || {};
-  return `<td class="num">${fmt(s.sleeper)}</td><td class="num">${fmt(s.espn)}</td>
+  return `<td class="num">${fmt(s.sleeper)}</td><td class="num">${fmt(s.espn)}</td><td class="num">${fmt(s.cbs)}</td>
     <td class="num blend" title="Spread between sites: ${fmt(p.spread)} pts">${p.out || p.bye ? '0.0' : fmt(p.projection)}
       <div class="conf ${esc(p.confidence)}">${esc(p.confidence)} conf.</div></td>`;
 }
 
-const tableHead = (first) => `<thead><tr>${first}<th>Player</th><th class="num">Sleeper</th><th class="num">ESPN</th><th class="num">Blended</th></tr></thead>`;
+const tableHead = (first) => `<thead><tr>${first}<th>Player</th><th class="num">Sleeper</th><th class="num">ESPN</th><th class="num">CBS</th><th class="num">Blended</th></tr></thead>`;
 
 function renderDashboard() {
   const d = state.dashboard;
@@ -119,7 +119,7 @@ function renderDashboard() {
   const gainIfOptimized = d.currentTotal != null ? Math.round((d.projectedTotal - d.currentTotal) * 10) / 10 : null;
 
   const sourcePills = Object.entries(d.sources)
-    .map(([name, s]) => `<span class="source" title="${esc(s.error || `${s.count} players`)}"><span class="dot ${s.ok ? 'ok' : ''}"></span>${esc({ sleeper: 'Sleeper', espn: 'ESPN' }[name] || name)}${s.experimental ? ' (beta)' : ''}: ${s.ok ? `${s.count} players` : 'unavailable'}</span>`)
+    .map(([name, s]) => `<span class="source" title="${esc(s.error || `${s.count} players`)}"><span class="dot ${s.ok ? 'ok' : ''}"></span>${esc({ sleeper: 'Sleeper', espn: 'ESPN', cbs: 'CBS' }[name] || name)}${s.experimental ? ' (beta)' : ''}: ${s.ok ? `${s.count} players` : 'unavailable'}</span>`)
     .join('');
 
   const lineupRows = d.lineup.map((s) => `<tr><td class="slot">${esc(s.slotLabel)}</td><td>${playerCell(s.player)}</td>${projCells(s.player)}</tr>`).join('');
@@ -139,7 +139,7 @@ function renderDashboard() {
           (w) => `<div class="rec"><div class="rec-top"><div class="rec-move"><span class="plus">+</span>${playerCell(w.add, { showOpp: false })}
             ${w.drop ? `<span class="muted">drop</span><span class="minus">−</span>${playerCell(w.drop, { showOpp: false })}` : '<span class="muted">(open roster spot)</span>'}</div>
             <span class="gain">${w.weeklyGain > 0 ? `+${fmt(w.weeklyGain)} pts this wk` : w.drop ? `+${fmt(w.valueGain)} value/gm` : 'depth'}</span></div>
-            <p>${esc(w.reason)} Blended projection ${fmt(w.add.projection)} (Sleeper ${fmt(w.add.sources.sleeper)}, ESPN ${fmt(w.add.sources.espn)}).</p></div>`,
+            <p>${esc(w.reason)} Blended projection ${fmt(w.add.projection)} (Sleeper ${fmt(w.add.sources.sleeper)}, ESPN ${fmt(w.add.sources.espn)}, CBS ${fmt(w.add.sources.cbs)}).</p></div>`,
         )
         .join('')
     : '<p class="muted">No available player would clearly improve your team right now.</p>';
@@ -404,8 +404,6 @@ function detectBrowser() {
 $$('.browser-tab').forEach((b) => b.addEventListener('click', () => showBrowserSteps(b.dataset.browser)));
 showBrowserSteps(detectBrowser());
 
-// NFL Fantasy moved to ESPN in 2026, so its tab just points people to the ESPN tab.
-$('#nflToEspn').addEventListener('click', () => $('.tab[data-tab="espn"]').click());
 
 // ---------------- Rankings page ----------------
 // Past weeks: ranked by points actually scored. This week and later: ranked by blended projection.
@@ -438,8 +436,8 @@ async function loadRankingsPage() {
 
 function rankModeLabel(d) {
   if (d.mode === 'past') return { badge: 'Final results', note: `Ranked by fantasy points scored in Week ${d.week}.` };
-  if (d.mode === 'current') return { badge: 'This week', note: 'Ranked by blended Sleeper + ESPN projection. Points appear as games finish.' };
-  return { badge: 'Projected', note: `Ranked by blended Sleeper + ESPN projection for Week ${d.week}. Projections change through the week.` };
+  if (d.mode === 'current') return { badge: 'This week', note: 'Ranked by blended Sleeper + ESPN + CBS projection. Points appear as games finish.' };
+  return { badge: 'Projected', note: `Ranked by blended Sleeper + ESPN + CBS projection for Week ${d.week} (CBS only once it publishes that week). Projections change through the week.` };
 }
 
 function ownTag(o) {
@@ -466,8 +464,8 @@ function rankRowsHtml(d) {
       </tbody></table>`;
   }
   const anyScored = d.mode === 'current' && rows.some((x) => x.actual != null);
-  return `<table class="rank-table"><thead><tr><th class="num">Rank</th><th>Player</th><th class="num">Sleeper</th><th class="num">ESPN</th><th class="num">Blended</th>${anyScored ? '<th class="num">Scored</th>' : ''}</tr></thead><tbody>
-    ${rows.map((x) => `<tr class="${cls(x)}"><td class="num rank">${x.rank}</td><td>${player(x)}</td><td class="num">${fmt(x.sources.sleeper)}</td><td class="num">${fmt(x.sources.espn)}</td>
+  return `<table class="rank-table"><thead><tr><th class="num">Rank</th><th>Player</th><th class="num">Sleeper</th><th class="num">ESPN</th><th class="num">CBS</th><th class="num">Blended</th>${anyScored ? '<th class="num">Scored</th>' : ''}</tr></thead><tbody>
+    ${rows.map((x) => `<tr class="${cls(x)}"><td class="num rank">${x.rank}</td><td>${player(x)}</td><td class="num">${fmt(x.sources.sleeper)}</td><td class="num">${fmt(x.sources.espn)}</td><td class="num">${fmt(x.sources.cbs)}</td>
       <td class="num blend" title="Sites differ by ${fmt(x.spread)} pts">${fmt(x.projection)}<div class="conf ${esc(x.confidence)}">${esc(x.confidence)} conf.</div></td>
       ${anyScored ? `<td class="num">${x.actual == null ? '—' : fmt(x.actual)}</td>` : ''}</tr>`).join('')}
     </tbody></table>`;
