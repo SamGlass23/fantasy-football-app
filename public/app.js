@@ -381,6 +381,28 @@ async function renderYahoo() {
   })));
 }
 
+// ---------------- Light / dark mode ----------------
+// index.html sets the starting theme; this button flips it and remembers the choice.
+function renderThemeToggle() {
+  const light = document.documentElement.dataset.theme === 'light';
+  const btn = $('#themeToggle');
+  btn.textContent = light ? '🌙 Dark mode' : '☀️ Light mode';
+  btn.setAttribute('aria-label', `Switch to ${light ? 'dark' : 'light'} mode`);
+}
+$('#themeToggle').addEventListener('click', () => {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem('theme', next);
+  renderThemeToggle();
+});
+// Follow OS theme changes until the user picks one themselves.
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => {
+  if (localStorage.getItem('theme')) return;
+  document.documentElement.dataset.theme = e.matches ? 'light' : 'dark';
+  renderThemeToggle();
+});
+renderThemeToggle();
+
 // ---------------- Boot ----------------
 (async function init() {
   try {

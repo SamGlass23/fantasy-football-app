@@ -4,12 +4,23 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Fantasy Football Assistant</title>
+  <script>
+    // Apply the saved theme (or the OS preference) before the page paints, so it never flashes.
+    (function () {
+      var saved = localStorage.getItem('theme');
+      var theme = saved || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand"><span class="logo">🏈</span> Fantasy Football Assistant</div>
-    <div class="week" id="weekInfo"></div>
+    <div class="topbar-right">
+      <div class="week" id="weekInfo"></div>
+      <button class="btn small theme-toggle" id="themeToggle" type="button"></button>
+    </div>
   </header>
 
   <div class="layout">
