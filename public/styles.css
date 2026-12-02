@@ -116,8 +116,6 @@ td.blend { font-weight: 700; font-size: 15px; }
 .pos.QB { background: var(--qb); } .pos.RB { background: var(--rb); } .pos.WR { background: var(--wr); }
 .pos.TE { background: var(--te); } .pos.K { background: var(--k); } .pos.DEF { background: var(--def); }
 .inj { color: var(--bad); font-weight: 700; font-size: 11px; margin-left: 4px; }
-.conf { font-size: 11px; color: var(--muted); }
-.conf.low { color: var(--warn); }
 .muted { color: var(--muted); }
 .subhead { margin: 14px 0 4px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
 
