@@ -17,6 +17,7 @@ const { getNflState } = await import('./src/projections.js');
 const teams = await import('./src/teams.js');
 const sleeper = await import('./src/providers/sleeper.js');
 const espn = await import('./src/providers/espn.js');
+const { buildRankings } = await import('./src/rankings.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(ROOT, 'public');
@@ -45,6 +46,12 @@ const routes = [
     await loadPlayers();
     return searchPlayers(url.searchParams.get('q') || '');
   }],
+  ['GET', /^\/api\/rankings$/, async ({ url }) => buildRankings({
+    week: url.searchParams.get('week'),
+    pos: (url.searchParams.get('pos') || 'QB').toUpperCase(),
+    scoring: url.searchParams.get('scoring'),
+    teamId: url.searchParams.get('teamId'),
+  })],
   ['GET', /^\/api\/teams$/, async () => (await teams.listTeams()).map(teams.publicTeam)],
   ['POST', /^\/api\/teams$/, async ({ body }) => {
     if (!body.name?.trim()) throw Object.assign(new Error('Team name is required'), { status: 400 });

@@ -248,3 +248,28 @@ tr.changed td { background: color-mix(in srgb, var(--accent) 10%, transparent); 
   .topbar { flex-wrap: wrap; gap: 8px; }
   .page-nav { order: 3; margin-left: 0; width: 100%; }
 }
+
+/* Rankings page */
+.week-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; }
+.week-nav > .btn { font-size: 20px; line-height: 1; padding: 6px 16px; }
+.week-nav-mid { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.week-nav-mid select { font-weight: 700; font-size: 15px; min-width: 200px; }
+.pos-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+.pos-tab { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 16px; cursor: pointer; font-weight: 700; color: var(--muted); }
+.pos-tab:hover { color: var(--text); }
+.pos-tab.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.badge.mode-past { border-color: var(--muted); }
+.badge.mode-current { border-color: var(--accent); color: var(--good); }
+.badge.mode-future { border-color: var(--info); color: var(--info); }
+.kpi-player { font-weight: 700; font-size: 16px; margin-top: 6px; }
+.kpi .value.small { font-size: 20px; margin-top: 2px; }
+.kpi .value.up { color: var(--good); } .kpi .value.down { color: var(--bad); }
+.rank-tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.rank-tools input[type="text"], #rankSearch { flex: 1; min-width: 200px; }
+.check { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; cursor: pointer; }
+.rank-table td.rank { color: var(--muted); font-weight: 700; width: 48px; }
+.rank-table tr.mine-row td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.rank-table tr.mine-row td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.own-tag { margin-left: 6px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; padding: 1px 6px; border-radius: 4px; }
+.own-tag.mine { background: var(--accent); color: var(--accent-ink); }
+.own-tag.avail { border: 1px solid var(--info); color: var(--info); }

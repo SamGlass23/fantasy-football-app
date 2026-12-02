@@ -34,6 +34,15 @@ For the selected week, the server pulls:
 
 All players are matched onto Sleeper player IDs (by site ID when available, otherwise name + position + team). The **Blended** projection is a weighted average of every source that has a number for the player (weights in `SOURCE_WEIGHTS`, `src/projections.js`). The dashboard also shows the spread between sites as a confidence rating — a wide spread means the sites disagree, so check the news.
 
+## Rankings page (`src/rankings.js`)
+
+Pick a week and a position (QB, RB, WR, TE, FLEX, K, DEF):
+
+- **Past weeks** rank players by the fantasy points they actually scored (from Sleeper's stat feed), next to what they were projected and where they were projected to rank, plus the week's top scorer, biggest surprise and biggest bust.
+- **This week and future weeks** rank players by the blended Sleeper + ESPN projection and list the teams on bye.
+
+Players on your selected team are highlighted. For linked leagues you can show only players who are still available.
+
 ## How recommendations work (`src/recommend.js`)
 
 - **Recommended lineup** — fills each slot with the highest-projected eligible player, most restrictive slots first, then FLEX/superflex. Players listed Out/IR/Suspended count as 0. For linked leagues, the lineup you currently have set is compared to the best one ("Start A over B: +X pts").

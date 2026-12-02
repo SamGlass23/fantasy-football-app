@@ -18,12 +18,31 @@ export const ESPN_TEAMS = {
 // How much each source counts in the blend. Sources that are missing for a player are skipped.
 export const SOURCE_WEIGHTS = { sleeper: 1, espn: 1 };
 
-async function cached(key, fn) {
+async function cached(key, fn, maxAge = CACHE_MS) {
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
+  if (hit && Date.now() - hit.at < maxAge) return hit.data;
   const data = await fn();
   cache.set(key, { at: Date.now(), data });
   return data;
+}
+
+/**
+ * Actual fantasy points scored in a week, from Sleeper's stat feed.
+ * Returns { [sleeperId]: { ppr, half, std, opponent } } for players who recorded stats.
+ * Finished weeks never change, so they are cached much longer than the live week.
+ */
+export async function getActuals(season, week, { finished = false } = {}) {
+  await loadPlayers();
+  return cached(`actual:${season}:${week}`, async () => {
+    const rows = await fetchJson(`https://api.sleeper.app/stats/nfl/${season}/${week}?season_type=regular&${SLEEPER_POS_QS}`);
+    const out = {};
+    for (const row of rows || []) {
+      const s = row.stats || {};
+      if (!getPlayer(row.player_id) || s.pts_ppr == null) continue;
+      out[row.player_id] = { ppr: s.pts_ppr, half: s.pts_half_ppr ?? s.pts_ppr, std: s.pts_std ?? s.pts_ppr, opponent: row.opponent || null, team: normalizeTeam(row.team) };
+    }
+    return out;
+  }, finished ? 6 * 60 * 60 * 1000 : 10 * 60 * 1000);
 }
 
 export async function getNflState() {

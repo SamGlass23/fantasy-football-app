@@ -4,7 +4,10 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (n) => (n == null ? '—' : Number(n).toFixed(1));
 
-const state = { teams: [], selectedId: null, week: null, nfl: null, editing: false, dashboard: null, page: 'dashboard', trade: null };
+const state = {
+  teams: [], selectedId: null, week: null, nfl: null, editing: false, dashboard: null, page: 'dashboard', trade: null,
+  rank: { week: null, pos: 'QB', scoring: '', search: '', onlyAvailable: false, data: null },
+};
 const PLATFORM = { manual: 'Manual', sleeper: 'Sleeper', espn: 'ESPN' };
 const SCORING = { ppr: 'PPR', half: 'Half PPR', std: 'Standard' };
 const SLOT_FIELDS = [['QB', 'QB'], ['RB', 'RB'], ['WR', 'WR'], ['TE', 'TE'], ['FLEX', 'FLEX'], ['SUPER_FLEX', 'SFLEX'], ['K', 'K'], ['DEF', 'DEF']];
@@ -37,18 +40,23 @@ function renderTeamList() {
     .join('');
   $$('button', list).forEach((b) => b.addEventListener('click', () => selectTeam(b.dataset.id)));
   const none = state.teams.length === 0;
-  $('#emptyState').hidden = !none;
+  // Rankings work without a team; the other pages need one.
+  $('#emptyState').hidden = !none || state.page === 'rankings';
   $('#dashboard').hidden = none || state.page !== 'dashboard';
   $('#tradePage').hidden = none || state.page !== 'trade';
+  $('#rankPage').hidden = state.page !== 'rankings';
   $$('.page-nav a').forEach((a) => a.classList.toggle('active', a.dataset.page === state.page));
 }
 
 // ---------------- Pages (hash routing: #/ = dashboard, #/trade = trade analyzer) ----------------
 function pageFromHash() {
-  return location.hash.startsWith('#/trade') ? 'trade' : 'dashboard';
+  if (location.hash.startsWith('#/trade')) return 'trade';
+  if (location.hash.startsWith('#/rankings')) return 'rankings';
+  return 'dashboard';
 }
 function loadCurrentPage() {
   renderTeamList();
+  if (state.page === 'rankings') return loadRankingsPage();
   if (!state.selectedId) return;
   if (state.page === 'trade') loadTradePage();
   else loadDashboard();
@@ -375,6 +383,150 @@ $('#espnFind').addEventListener('click', (e) => busy(e.target, async () => {
 
 // NFL Fantasy moved to ESPN in 2026, so its tab just points people to the ESPN tab.
 $('#nflToEspn').addEventListener('click', () => $('.tab[data-tab="espn"]').click());
+
+// ---------------- Rankings page ----------------
+// Past weeks: ranked by points actually scored. This week and later: ranked by blended projection.
+const RANK_POS = ['QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'DEF'];
+let rankRequest = 0;
+
+async function loadRankingsPage() {
+  const el = $('#rankPage');
+  el.hidden = false;
+  const r = state.rank;
+  // Keep the controls on screen while the table reloads, so the week arrows don't jump around.
+  if (!r.data) el.replaceChildren(spinner());
+  else $('#rankBody')?.replaceChildren(spinner());
+  const qs = new URLSearchParams({ pos: r.pos });
+  if (r.week) qs.set('week', r.week);
+  if (r.scoring) qs.set('scoring', r.scoring);
+  if (state.selectedId) qs.set('teamId', state.selectedId);
+  const id = ++rankRequest; // ignore slow responses after the user has clicked on
+  try {
+    const data = await api(`/api/rankings?${qs}`);
+    if (id !== rankRequest) return;
+    r.data = data;
+    r.week = data.week;
+    renderRankingsPage();
+  } catch (err) {
+    if (id !== rankRequest) return;
+    el.innerHTML = `<div class="card"><h3>Couldn't load rankings</h3><p class="muted">${esc(err.message)}</p></div>`;
+  }
+}
+
+function rankModeLabel(d) {
+  if (d.mode === 'past') return { badge: 'Final results', note: `Ranked by fantasy points scored in Week ${d.week}.` };
+  if (d.mode === 'current') return { badge: 'This week', note: 'Ranked by blended Sleeper + ESPN projection. Points appear as games finish.' };
+  return { badge: 'Projected', note: `Ranked by blended Sleeper + ESPN projection for Week ${d.week}. Projections change through the week.` };
+}
+
+function ownTag(o) {
+  if (o === 'mine') return '<span class="own-tag mine">Your team</span>';
+  if (o === 'available') return '<span class="own-tag avail">Available</span>';
+  return '';
+}
+
+function rankRowsHtml(d) {
+  const r = state.rank;
+  const q = r.search.trim().toLowerCase();
+  const rows = d.rows.filter((x) => (!q || x.name.toLowerCase().includes(q) || (x.team || '').toLowerCase().includes(q)) && (!r.onlyAvailable || x.ownership === 'available' || x.ownership === 'mine'));
+  if (!rows.length) return '<p class="muted">No players match.</p>';
+  const showPos = d.pos === 'FLEX';
+  const player = (x) => `${showPos ? `<span class="pos ${esc(x.pos)}">${esc(x.pos)}</span> ` : ''}<span class="pname">${esc(x.name)}</span>${x.injury ? `<span class="inj">${esc(x.injury)}</span>` : ''}${ownTag(x.ownership)}
+    <div class="pmeta">${esc(x.team || 'FA')}${x.opponent ? ` vs ${esc(x.opponent)}` : ''}</div>`;
+  const cls = (x) => (x.ownership === 'mine' ? 'mine-row' : '');
+
+  if (d.mode === 'past') {
+    return `<table class="rank-table"><thead><tr><th class="num">Rank</th><th>Player</th><th class="num">Scored</th><th class="num">Projected</th><th class="num">vs proj.</th><th class="num hide-sm">Proj. rank</th></tr></thead><tbody>
+      ${rows.map((x) => `<tr class="${cls(x)}"><td class="num rank">${x.rank}</td><td>${player(x)}</td><td class="num blend">${fmt(x.actual)}</td><td class="num">${fmt(x.projection)}</td>
+        <td class="num ${x.diff == null ? '' : x.diff >= 0.5 ? 'up' : x.diff <= -0.5 ? 'down' : ''}">${x.diff == null ? '—' : signed(x.diff)}</td>
+        <td class="num hide-sm">${x.projRank ? `#${x.projRank}` : '—'}</td></tr>`).join('')}
+      </tbody></table>`;
+  }
+  const anyScored = d.mode === 'current' && rows.some((x) => x.actual != null);
+  return `<table class="rank-table"><thead><tr><th class="num">Rank</th><th>Player</th><th class="num">Sleeper</th><th class="num">ESPN</th><th class="num">Blended</th>${anyScored ? '<th class="num">Scored</th>' : ''}</tr></thead><tbody>
+    ${rows.map((x) => `<tr class="${cls(x)}"><td class="num rank">${x.rank}</td><td>${player(x)}</td><td class="num">${fmt(x.sources.sleeper)}</td><td class="num">${fmt(x.sources.espn)}</td>
+      <td class="num blend" title="Sites differ by ${fmt(x.spread)} pts">${fmt(x.projection)}<div class="conf ${esc(x.confidence)}">${esc(x.confidence)} conf.</div></td>
+      ${anyScored ? `<td class="num">${x.actual == null ? '—' : fmt(x.actual)}</td>` : ''}</tr>`).join('')}
+    </tbody></table>`;
+}
+
+function rankSummaryHtml(d) {
+  const s = d.summary;
+  const card = (label, x, value, note) => (x ? `<div class="kpi"><div class="label">${label}</div><div class="kpi-player">${esc(x.name)}</div><div class="value small ${value.tone || ''}">${value.text}</div><div class="note">${note}</div></div>` : '');
+  if (d.mode === 'past') {
+    return card('Top scorer', s.topScorer, { text: `${fmt(s.topScorer?.actual)} pts` }, `${esc(s.topScorer?.team || '')} · projected ${fmt(s.topScorer?.projection)}`)
+      + card('Biggest surprise', s.boom, { text: signed(s.boom?.diff), tone: 'up' }, `Scored ${fmt(s.boom?.actual)}, projected ${fmt(s.boom?.projection)}`)
+      + card('Biggest bust', s.bust, { text: signed(s.bust?.diff), tone: 'down' }, `Projected #${s.bust?.projRank}, scored ${fmt(s.bust?.actual)}`);
+  }
+  return card('Top projected', s.topProjected, { text: `${fmt(s.topProjected?.projection)} pts` }, `${esc(s.topProjected?.team || '')}${s.topProjected?.opponent ? ` vs ${esc(s.topProjected.opponent)}` : ''}`)
+    + `<div class="kpi"><div class="label">Teams on bye</div><div class="kpi-player">${s.byeTeams?.length ? esc(s.byeTeams.join(', ')) : 'None'}</div><div class="note">Their players are left out of this week's ranking</div></div>`
+    + (d.team ? `<div class="kpi"><div class="label">${esc(d.team.name)}</div><div class="value small">${d.myPlayersShown}</div><div class="note">of your players in this list</div></div>` : '');
+}
+
+function renderRankingsPage() {
+  const d = state.rank.data;
+  const r = state.rank;
+  const label = rankModeLabel(d);
+  const weeks = Array.from({ length: 18 }, (_, i) => i + 1);
+
+  $('#rankPage').innerHTML = `
+    <div class="dash-head">
+      <div>
+        <h1>Position Rankings</h1>
+        <div class="dash-sub"><span class="badge mode-${d.mode}">${label.badge}</span><span>${esc(label.note)}</span></div>
+      </div>
+      <div class="dash-actions">
+        <select id="rankScoring" title="Scoring format">${Object.entries(SCORING).map(([k, v]) => `<option value="${k}" ${k === d.scoring ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      </div>
+    </div>
+
+    <div class="week-nav card">
+      <button class="btn" id="weekPrev" ${d.week <= 1 ? 'disabled' : ''} aria-label="Previous week">‹</button>
+      <div class="week-nav-mid">
+        <select id="rankWeek" aria-label="Week">${weeks.map((w) => `<option value="${w}" ${w === d.week ? 'selected' : ''}>Week ${w}${w === d.currentWeek ? ' (this week)' : w < d.currentWeek ? ' · final' : ''}</option>`).join('')}</select>
+        ${d.week !== d.currentWeek ? `<button class="btn small" id="weekNow">Back to this week</button>` : ''}
+      </div>
+      <button class="btn" id="weekNext" ${d.week >= 18 ? 'disabled' : ''} aria-label="Next week">›</button>
+    </div>
+
+    <div class="pos-tabs" role="tablist">${RANK_POS.map((p) => `<button class="pos-tab ${p === d.pos ? 'active' : ''}" data-pos="${p}" role="tab" aria-selected="${p === d.pos}">${p}</button>`).join('')}</div>
+
+    <div class="kpis">${rankSummaryHtml(d)}</div>
+
+    <div class="card">
+      <div class="rank-tools">
+        <input id="rankSearch" placeholder="Filter by player or team…" value="${esc(r.search)}" autocomplete="off" />
+        ${d.team?.hasLeague ? `<label class="check"><input type="checkbox" id="onlyAvail" ${r.onlyAvailable ? 'checked' : ''}/> Only show available players (and yours)</label>` : ''}
+        <span class="muted">${d.rows.length < d.total ? `Top ${d.rows.length} of ${d.total}` : `${d.total} players`}</span>
+      </div>
+      <div id="rankBody">${rankRowsHtml(d)}</div>
+    </div>`;
+
+  const go = (week) => {
+    r.week = Math.min(18, Math.max(1, week));
+    loadRankingsPage();
+  };
+  $('#weekPrev').addEventListener('click', () => go(d.week - 1));
+  $('#weekNext').addEventListener('click', () => go(d.week + 1));
+  $('#rankWeek').addEventListener('change', (e) => go(Number(e.target.value)));
+  $('#weekNow')?.addEventListener('click', () => go(d.currentWeek));
+  $('#rankScoring').addEventListener('change', (e) => {
+    r.scoring = e.target.value;
+    loadRankingsPage();
+  });
+  $$('.pos-tab').forEach((b) => b.addEventListener('click', () => {
+    r.pos = b.dataset.pos;
+    loadRankingsPage();
+  }));
+  $('#rankSearch').addEventListener('input', (e) => {
+    r.search = e.target.value;
+    $('#rankBody').innerHTML = rankRowsHtml(d);
+  });
+  $('#onlyAvail')?.addEventListener('change', (e) => {
+    r.onlyAvailable = e.target.checked;
+    $('#rankBody').innerHTML = rankRowsHtml(d);
+  });
+}
 
 // ---------------- Trade Analyzer page ----------------
 // state.trade = { setup, partnerId, give: [playerRow], get: [playerRow], result, autoRun }
