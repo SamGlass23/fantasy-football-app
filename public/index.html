@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fantasy Football Assistant</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">🏈</span> Fantasy Football Assistant</div>
+    <div class="week" id="weekInfo"></div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <h2>My teams</h2>
+        <button class="btn primary small" id="addTeamBtn">+ Add team</button>
+      </div>
+      <ul id="teamList" class="team-list"></ul>
+    </aside>
+
+    <main id="main">
+      <section class="empty-state" id="emptyState">
+        <h1>Connect your fantasy team</h1>
+        <p>Link a league from Sleeper, ESPN or Yahoo, or type your roster in by hand. You'll get one blended projection from multiple sites, your best lineup, and waiver and trade ideas.</p>
+        <button class="btn primary" id="emptyAddBtn">Add your first team</button>
+      </section>
+      <section id="dashboard" hidden></section>
+    </main>
+  </div>
+
+  <!-- Add team dialog -->
+  <dialog id="addDialog">
+    <form method="dialog" class="dialog-head">
+      <h2>Add a team</h2>
+      <button class="icon-btn" aria-label="Close">✕</button>
+    </form>
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-tab="manual">Manual</button>
+      <button class="tab" data-tab="sleeper">Sleeper</button>
+      <button class="tab" data-tab="espn">ESPN</button>
+      <button class="tab" data-tab="yahoo">Yahoo</button>
+    </div>
+
+    <div class="tab-panel" data-panel="manual">
+      <p class="hint">Name your team, then add players on the next screen.</p>
+      <label>Team name <input id="manualName" placeholder="e.g. Touchdown Machines" /></label>
+      <label>Scoring
+        <select id="manualScoring"><option value="ppr">PPR</option><option value="half">Half PPR</option><option value="std">Standard</option></select>
+      </label>
+      <button class="btn primary" id="manualCreate">Create team</button>
+    </div>
+
+    <div class="tab-panel" data-panel="sleeper" hidden>
+      <p class="hint">Sleeper is public — your username is all that's needed.</p>
+      <label>Sleeper username <input id="sleeperUser" placeholder="your_username" /></label>
+      <button class="btn primary" id="sleeperFind">Find my leagues</button>
+      <div id="sleeperResults" class="choice-list"></div>
+    </div>
+
+    <div class="tab-panel" data-panel="espn" hidden>
+      <p class="hint">Find the league ID in your league's URL: <code>fantasy.espn.com/football/league?leagueId=<b>123456</b></code></p>
+      <label>League ID <input id="espnLeague" inputmode="numeric" /></label>
+      <details>
+        <summary>Private league? Add your ESPN cookies</summary>
+        <p class="hint">While logged in on espn.com, open browser DevTools → Application → Cookies → espn.com and copy <code>espn_s2</code> and <code>SWID</code>. They're saved only on this computer.</p>
+        <label>espn_s2 <input id="espnS2" autocomplete="off" /></label>
+        <label>SWID <input id="espnSwid" autocomplete="off" placeholder="{XXXXXXXX-...}" /></label>
+      </details>
+      <button class="btn primary" id="espnFind">Find teams</button>
+      <div id="espnResults" class="choice-list"></div>
+    </div>
+
+    <div class="tab-panel" data-panel="yahoo" hidden>
+      <div id="yahooBody"></div>
+    </div>
+
+    <p class="error" id="addError" hidden></p>
+  </dialog>
+
+  <template id="spinnerTpl"><div class="spinner" aria-label="Loading"></div></template>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

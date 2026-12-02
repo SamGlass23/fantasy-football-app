@@ -1,0 +1,15 @@
+{
+  "name": "fantasy-football-app",
+  "version": "1.0.0",
+  "description": "Connect fantasy football teams (manual, Sleeper, ESPN, Yahoo), get blended projections and waiver/trade recommendations.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/recommend.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}
