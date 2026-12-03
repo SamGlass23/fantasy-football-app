@@ -76,9 +76,6 @@ export function startSitAdvice(team, players) {
     const p = players[s.id];
     if (!s.id) advice.push({ type: 'empty', text: `No eligible player for your ${SLOT_LABEL[s.slot] || s.slot} slot — grab one off waivers.` });
     else if (p.bye) advice.push({ type: 'injury', playerId: p.id, text: `${p.name} is on bye — you have no one better to start here, so look at waivers.` });
-    else if (p.confidence === 'low' && p.projection > 0) {
-      advice.push({ type: 'risk', playerId: p.id, text: `${p.name}'s projections disagree across sites (spread ${p.spread} pts). Check news before kickoff.` });
-    }
   }
 
   if (Array.isArray(team.starterIds) && team.starterIds.length) {
@@ -404,7 +401,6 @@ export function analyzeTrade(team, players, { give = [], get = [], partner = nul
     else if (isOut(p)) add('warn', `${p.name} is listed ${p.injury} this week.`);
     else if (p.injury) add('warn', `${p.name} is ${p.injury} — check the injury report.`);
     if (p.bye) add('warn', `${p.name} is on bye this week.`);
-    if (p.confidence === 'low' && p.projection > 0) add('warn', `Projection sites disagree on ${p.name} (spread ${p.spread} pts), so treat their value as uncertain.`);
   }
 
   // Thin depth at a position after the trade?

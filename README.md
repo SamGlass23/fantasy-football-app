@@ -32,7 +32,7 @@ For the selected week, the server pulls:
 - **ESPN** weekly and season projections from ESPN's default PPR scoring; half-PPR and standard are derived by subtracting projected receptions.
 - **CBS Sports** weekly projections, read from the public tables at cbssports.com/fantasy/football/stats (CBS has no public projections API). CBS publishes PPR and non-PPR; half-PPR is their average. CBS only covers the current week and the weeks it has already projected, so past weeks and far-off weeks blend Sleeper + ESPN only.
 
-All players are matched onto Sleeper player IDs (by site ID when available, otherwise name + position + team). The **Blended** projection is a weighted average of every source that has a number for the player (weights in `SOURCE_WEIGHTS`, `src/projections.js`). The dashboard also shows the spread between sites as a confidence rating — a wide spread means the sites disagree, so check the news.
+All players are matched onto Sleeper player IDs (by site ID when available, otherwise name + position + team). The **Projection** column is a weighted average of every source that has a number for the player (weights in `SOURCE_WEIGHTS`, `src/projections.js`). Hover over a projection to see how far apart the sites are.
 
 ## Rankings page (`src/rankings.js`)
 
