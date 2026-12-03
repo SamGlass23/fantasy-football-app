@@ -12,7 +12,7 @@ const LIMITS = { QB: 40, RB: 60, WR: 60, TE: 40, FLEX: 100, K: 32, DEF: 32 };
  * mode: 'past' (week is over: rank by points scored), 'current' (rank by projection, show
  * points already scored by early games), 'future' (rank by projection).
  */
-export async function buildRankings({ week: weekParam, pos = 'QB', scoring, teamId, userId } = {}) {
+export async function buildRankings({ week: weekParam, pos = 'QB', scoring, teamId, user } = {}) {
   await loadPlayers();
   const positions = RANK_POSITIONS[pos];
   if (!positions) throw Object.assign(new Error(`Unknown position "${pos}"`), { status: 400 });
@@ -23,7 +23,7 @@ export async function buildRankings({ week: weekParam, pos = 'QB', scoring, team
   const week = Math.min(18, Math.max(1, Number(weekParam) || currentWeek));
   const mode = week < currentWeek ? 'past' : week === currentWeek ? 'current' : 'future';
 
-  const team = teamId && userId ? await getTeam(teamId, userId) : null;
+  const team = teamId && user ? await getTeam(teamId, user) : null;
   const fmt = ['ppr', 'half', 'std'].includes(scoring) ? scoring : team?.scoring || 'ppr';
   const mine = new Set(team?.playerIds || []);
   const rostered = new Set((team?.league?.teams || []).flatMap((t) => t.playerIds));

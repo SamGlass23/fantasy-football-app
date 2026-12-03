@@ -37,20 +37,22 @@
     <div class="auth-card">
       <h1 id="authTitle">Log in</h1>
       <p class="muted" id="authSub">Log in to see your saved teams.</p>
+      <p class="form-notice" id="authNotice" role="status" hidden></p>
       <form id="authForm" novalidate>
-        <label>Username
-          <input id="authUser" name="username" autocomplete="username" maxlength="30" autocapitalize="none" spellcheck="false" />
+        <label id="authEmailRow">Email
+          <input id="authEmail" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" />
         </label>
-        <label>Password
+        <label id="authPassRow"><span id="authPassLabel">Password</span>
           <input id="authPass" name="password" type="password" autocomplete="current-password" />
         </label>
         <label id="authConfirmRow" hidden>Confirm password
           <input id="authConfirm" name="confirm" type="password" autocomplete="new-password" />
         </label>
+        <button class="link-btn forgot-link" id="authForgot" type="button">Forgot password?</button>
         <p class="form-error" id="authError" role="alert" hidden></p>
         <button class="btn primary" id="authSubmit" type="submit">Log in</button>
       </form>
-      <p class="auth-switch"><span id="authSwitchText">New here?</span> <button class="link-btn" id="authSwitch" type="button">Create an account</button></p>
+      <p class="auth-switch" id="authSwitchRow"><span id="authSwitchText">New here?</span> <button class="link-btn" id="authSwitch" type="button">Create an account</button></p>
     </div>
   </section>
 

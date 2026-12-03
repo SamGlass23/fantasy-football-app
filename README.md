@@ -10,18 +10,35 @@ Requires Node.js 18+ (no `npm install` needed — there are no dependencies).
 npm start
 ```
 
-Open http://localhost:3000. The first start downloads Sleeper's player database (~15 MB, cached for a day in `data/`).
+Before the first run, set up Supabase (below). Then open http://localhost:3000. The first start downloads Sleeper's player database (~15 MB, cached for a day in `data/`).
 
 Run the tests with `npm test`.
 
+## Set up Supabase (accounts and saved teams)
+
+Accounts and saved teams are stored in [Supabase](https://supabase.com) (free tier is enough). Until it is set up, the app shows a "Connect Supabase" screen.
+
+1. **Create a project.** Sign in at supabase.com → **New project**. Pick any name, set a database password (you won't need it in this app), and choose a region near you.
+2. **Create the teams table.** In the project, open **SQL Editor** → **New query**, paste the contents of [`supabase/schema.sql`](supabase/schema.sql), and click **Run**. It creates a `teams` table with Row Level Security, so each account can only ever see its own teams.
+3. **Copy your keys.** Click **Connect** at the top of the project (or **Project Settings → API Keys**). Copy the **Project URL** and the **publishable key** (`sb_publishable_…`; older projects call it the `anon` key). Never use the **secret** / `service_role` key here.
+4. **Add them to the app.** Copy `.env.example` to `.env` in this folder and fill in:
+   ```
+   SUPABASE_URL=https://your-project-ref.supabase.co
+   SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+   ```
+   `.env` is in `.gitignore`, so it is never committed.
+5. **Point email links at the app.** **Authentication → URL Configuration**: set **Site URL** to `http://localhost:3000` (or wherever the app runs) and add the same address under **Redirect URLs**. Confirmation and password-reset emails send people back here.
+6. Restart the app (`npm start`) and create your account.
+
+**Email confirmation.** Supabase asks new accounts to confirm their email by default; the app tells people to check their inbox and logs them in when they open the link. Supabase's built-in email sender only allows a few emails per hour, which is fine for trying the app. To skip confirmation while testing, turn off **Authentication → Sign In / Providers → Email → Confirm email**. For real use, add your own email provider under **Authentication → Emails → SMTP Settings**.
+
 ## Accounts
 
-The first time you open the app, create an account (username + password, 8+ characters). Every team you add is saved to your account, so it is there the next time you log in, and other accounts on the same server can't see it. Use **Log out** in the top bar to switch accounts.
-
-- Passwords are hashed with scrypt and a random salt; the plain password is never stored (`data/users.json`).
-- Logins last 30 days, in an HttpOnly cookie. Only a hash of each session token is saved (`data/sessions.json`).
-- After 5 wrong passwords for a username, logins for it pause for a minute.
-- Teams saved before accounts existed go to the first account created.
+- Sign up and log in with an email and password (8+ characters). **Forgot password?** emails a reset link.
+- Supabase Auth stores and checks passwords; this app never stores them. The server keeps your Supabase login tokens in HttpOnly cookies (page scripts can't read them) and renews them automatically, so you stay logged in for up to 30 days.
+- Every team is a row in the Supabase `teams` table owned by your account. The server talks to Supabase with your own login token, so Row Level Security, not just this app's code, keeps other accounts out.
+- Teams saved on this computer before the move to Supabase (`data/teams.json`) are copied into the first account that logs in. The file is then renamed `data/teams.imported-<time>.json`, so it isn't copied twice.
+- Private-league ESPN cookies (`espn_s2`, `SWID`) are saved with the team in Supabase, protected by the same Row Level Security, and are never sent back to the browser.
 
 ## Connecting a team
 
@@ -29,7 +46,7 @@ The first time you open the app, create an account (username + password, 8+ char
 |---|---|---|
 | **Manual** | Nothing | Type a team name, then search and add players. Set lineup slots (QB/RB/WR/TE/FLEX/SFLEX/K/DEF) and bench size. |
 | **Sleeper** | Your Sleeper username | Fully public API. Pick the league; your roster is detected automatically. |
-| **ESPN** | League ID (from the league URL) | Public leagues work as-is. Private leagues also need your `espn_s2` and `SWID` cookies from espn.com (stored only in `data/teams.json` on your computer). |
+| **ESPN** | League ID (from the league URL) | Public leagues work as-is. Private leagues also need your `espn_s2` and `SWID` cookies from espn.com (saved with your team in Supabase, visible only to your account). |
 
 Linked leagues can be re-synced any time with **↻ Sync league**. The app only reads from these sites; it never makes moves on your behalf.
 
@@ -67,8 +84,10 @@ src/players.js          Sleeper player DB, cross-site player matching, search
 src/projections.js      Sleeper + ESPN + CBS projection fetch, blending
 src/providers/*.js      Sleeper / ESPN league import
 src/recommend.js        Lineup, waiver, trade, grade logic
-src/teams.js            Saved teams (data/teams.json, per account) and dashboard builder
-src/auth.js             Accounts, password hashing, login sessions
+src/teams.js            Saved teams (Supabase teams table) and dashboard builder
+src/auth.js             Accounts via Supabase Auth, login cookies
+src/supabase.js         Minimal Supabase client (fetch, no packages)
+supabase/schema.sql     Teams table + Row Level Security (run once in Supabase)
 public/                 Dashboard UI (index.html, app.js, styles.css)
 test/                   Unit tests (recommendation engine, account helpers)
 ```

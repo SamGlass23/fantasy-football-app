@@ -1,155 +1,179 @@
-// Accounts and login sessions. Passwords are never stored: each is hashed with scrypt and a
-// random salt. A session is a random token kept in an HttpOnly cookie; only its SHA-256 hash
-// is saved on disk, so a copy of data/sessions.json can't be used to log in.
-import crypto from 'node:crypto';
-import { readJsonFile, writeJsonFile } from './util.js';
+// Accounts, through Supabase Auth. Supabase stores and checks passwords and sends the
+// confirmation and password-reset emails. This server keeps the user's Supabase tokens in
+// HttpOnly cookies, so page scripts never see them, and refreshes them when they expire.
+import { supabaseFetch, supabaseConfig } from './supabase.js';
 
-const USERS_FILE = 'users.json';
-const SESSIONS_FILE = 'sessions.json';
-export const SESSION_COOKIE = 'ffa_session';
+export const ACCESS_COOKIE = 'ffa_at';
+export const REFRESH_COOKIE = 'ffa_rt';
 export const SESSION_DAYS = 30;
-const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
 
 // ---------- pure helpers (unit tested) ----------
 
-export function validateUsername(username) {
-  const u = String(username ?? '').trim();
-  if (u.length < 3 || u.length > 30) return 'Username must be 3–30 characters.';
-  if (!/^[a-zA-Z0-9_.-]+$/.test(u)) return 'Username can only use letters, numbers, dots, dashes and underscores.';
+export function validateEmail(email) {
+  const e = String(email ?? '').trim();
+  if (!e) return 'Enter your email address.';
+  if (e.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return 'That doesn\'t look like an email address.';
   return null;
 }
 
 export function validatePassword(password) {
   const p = String(password ?? '');
   if (p.length < 8) return 'Password must be at least 8 characters.';
-  if (p.length > 200) return 'Password is too long.';
+  if (p.length > 72) return 'Password must be 72 characters or fewer.';
   return null;
 }
 
-export function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
-  const hash = crypto.scryptSync(String(password), salt, SCRYPT.keylen, { N: SCRYPT.N, r: SCRYPT.r, p: SCRYPT.p }).toString('hex');
-  return { salt, hash };
-}
-
-export function verifyPassword(password, salt, expectedHash) {
-  const { hash } = hashPassword(password, salt);
-  const a = Buffer.from(hash, 'hex');
-  const b = Buffer.from(expectedHash, 'hex');
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-
-const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
-
 export function parseCookies(header = '') {
   const out = {};
-  for (const part of header.split(';')) {
+  for (const part of String(header).split(';')) {
     const i = part.indexOf('=');
     if (i < 0) continue;
     const key = part.slice(0, i).trim();
-    if (key) out[key] = decodeURIComponent(part.slice(i + 1).trim());
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(part.slice(i + 1).trim());
+    } catch {
+      /* ignore malformed cookie */
+    }
   }
   return out;
 }
 
-export function sessionCookie(token, { clear = false } = {}) {
-  const maxAge = clear ? 0 : SESSION_DAYS * 24 * 60 * 60;
-  return `${SESSION_COOKIE}=${clear ? '' : token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+export function buildCookie(name, value, maxAgeSeconds, { secure = false } = {}) {
+  return `${name}=${encodeURIComponent(value)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}${secure ? '; Secure' : ''}`;
 }
 
-// ---------- storage ----------
-
-let sessions = null; // { [tokenHash]: { userId, expires } }
-
-async function loadSessions() {
-  if (!sessions) sessions = await readJsonFile(SESSIONS_FILE, {});
-  return sessions;
+/** Set-Cookie headers for a Supabase session, or for logging out when session is null. */
+export function sessionCookies(session, opts) {
+  if (!session) return [buildCookie(ACCESS_COOKIE, '', 0, opts), buildCookie(REFRESH_COOKIE, '', 0, opts)];
+  const maxAge = SESSION_DAYS * 24 * 60 * 60;
+  // The access token itself expires after about an hour; the refresh token renews it.
+  return [buildCookie(ACCESS_COOKIE, session.access_token, maxAge, opts), buildCookie(REFRESH_COOKIE, session.refresh_token, maxAge, opts)];
 }
 
-async function saveSessions() {
-  // Drop expired sessions whenever we write.
-  const now = Date.now();
-  for (const [k, s] of Object.entries(sessions)) if (s.expires < now) delete sessions[k];
-  await writeJsonFile(SESSIONS_FILE, sessions);
-}
-
-export async function listUsers() {
-  return readJsonFile(USERS_FILE, []);
-}
-
-const publicUser = (u) => ({ id: u.id, username: u.username, createdAt: u.createdAt });
-
-// Slow down password guessing: after 5 wrong tries for a username, wait a minute.
-const failures = new Map(); // key -> { count, until }
-function checkLockout(key) {
-  const f = failures.get(key);
-  if (f && f.until > Date.now()) {
-    const secs = Math.ceil((f.until - Date.now()) / 1000);
-    throw Object.assign(new Error(`Too many wrong passwords. Try again in ${secs} seconds.`), { status: 429 });
+/** Expiry time (ms) inside a Supabase access token (a JWT), or null if it can't be read. */
+export function tokenExpiry(token) {
+  try {
+    const payload = JSON.parse(Buffer.from(String(token).split('.')[1], 'base64url').toString('utf8'));
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
+  } catch {
+    return null;
   }
 }
-function recordFailure(key) {
-  const f = failures.get(key) || { count: 0, until: 0 };
-  f.count += 1;
-  if (f.count >= 5) {
-    f.until = Date.now() + 60 * 1000;
-    f.count = 0;
+
+const toUser = (u, token) => ({ id: u.id, email: u.email, token });
+
+function check(email, password) {
+  const err = validateEmail(email) || validatePassword(password);
+  if (err) throw Object.assign(new Error(err), { status: 400 });
+}
+
+// ---------- Supabase Auth calls ----------
+
+/** Returns { user, session } — session is null when Supabase wants the email confirmed first. */
+export async function signUp(email, password, redirectTo) {
+  check(email, password);
+  const q = redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : '';
+  const data = await supabaseFetch(`/auth/v1/signup${q}`, { method: 'POST', body: { email: email.trim(), password } });
+  if (data?.access_token) return { user: toUser(data.user, data.access_token), session: data };
+  return { user: null, session: null };
+}
+
+export async function signIn(email, password) {
+  const e = validateEmail(email);
+  if (e || !password) throw Object.assign(new Error(e || 'Enter your password.'), { status: 400 });
+  const session = await supabaseFetch('/auth/v1/token?grant_type=password', { method: 'POST', body: { email: email.trim(), password } });
+  return { user: toUser(session.user, session.access_token), session };
+}
+
+/** For links from Supabase emails: the browser hands over the tokens from the link. */
+export async function sessionFromTokens(accessToken, refreshToken) {
+  if (!accessToken || !refreshToken) throw Object.assign(new Error('That link is missing its login details. Request a new one.'), { status: 400 });
+  try {
+    const u = await supabaseFetch('/auth/v1/user', { token: accessToken });
+    return { user: toUser(u, accessToken), session: { access_token: accessToken, refresh_token: refreshToken } };
+  } catch (err) {
+    if (err.status !== 401) throw err;
   }
-  failures.set(key, f);
-}
-
-/** Create an account. Returns { user, isFirstUser }. */
-export async function createUser(username, password) {
-  const uErr = validateUsername(username);
-  const pErr = validatePassword(password);
-  if (uErr || pErr) throw Object.assign(new Error(uErr || pErr), { status: 400 });
-  const users = await listUsers();
-  const name = username.trim();
-  if (users.some((u) => u.username.toLowerCase() === name.toLowerCase())) {
-    throw Object.assign(new Error('That username is taken.'), { status: 409 });
+  // The link's access token has run out (they last about an hour); the refresh token may still work.
+  try {
+    const session = await supabaseFetch('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: refreshToken } });
+    return { user: toUser(session.user, session.access_token), session };
+  } catch (err) {
+    if (err.status === 400 || err.status === 401) throw Object.assign(new Error('That email link has expired. Log in, or request a new link.'), { status: 401 });
+    throw err;
   }
-  const { salt, hash } = hashPassword(password);
-  const user = { id: crypto.randomUUID(), username: name, salt, passwordHash: hash, createdAt: new Date().toISOString() };
-  users.push(user);
-  await writeJsonFile(USERS_FILE, users);
-  return { user: publicUser(user), isFirstUser: users.length === 1 };
 }
 
-export async function authenticate(username, password) {
-  const key = String(username ?? '').trim().toLowerCase();
-  checkLockout(key);
-  const user = (await listUsers()).find((u) => u.username.toLowerCase() === key);
-  // Hash even for unknown usernames so the response time doesn't reveal which usernames exist.
-  const ok = user ? verifyPassword(password ?? '', user.salt, user.passwordHash) : (hashPassword(password ?? ''), false);
-  if (!ok) {
-    recordFailure(key);
-    throw Object.assign(new Error('Wrong username or password.'), { status: 401 });
+export async function sendPasswordReset(email, redirectTo) {
+  const e = validateEmail(email);
+  if (e) throw Object.assign(new Error(e), { status: 400 });
+  const q = redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : '';
+  await supabaseFetch(`/auth/v1/recover${q}`, { method: 'POST', body: { email: email.trim() } });
+}
+
+export async function updatePassword(user, password) {
+  const err = validatePassword(password);
+  if (err) throw Object.assign(new Error(err), { status: 400 });
+  await supabaseFetch('/auth/v1/user', { method: 'PUT', token: user.token, body: { password } });
+}
+
+export async function signOut(req) {
+  const token = parseCookies(req.headers.cookie)[ACCESS_COOKIE];
+  verified.delete(token);
+  if (token) await supabaseFetch('/auth/v1/logout', { method: 'POST', token }).catch(() => {});
+}
+
+// Checking a token means a round trip to Supabase, so remember good ones for a minute.
+const verified = new Map(); // access token -> { user, until }
+const VERIFY_CACHE_MS = 60 * 1000;
+
+/**
+ * The logged-in user for this request ({ id, email, token }), or null. Renews an expired
+ * access token with the refresh token and hands new cookies to setCookies.
+ */
+export async function userFromRequest(req, setCookies, cookieOpts) {
+  if (!supabaseConfig().configured) return null;
+  const cookies = parseCookies(req.headers.cookie);
+  const token = cookies[ACCESS_COOKIE];
+  const refresh = cookies[REFRESH_COOKIE];
+  if (!token && !refresh) return null;
+
+  const hit = token && verified.get(token);
+  if (hit && hit.until > Date.now()) return hit.user;
+
+  // Renew a little before the token runs out, so it can't expire halfway through a request.
+  const exp = token ? tokenExpiry(token) : null;
+  const fresh = token && (exp === null || exp - 30_000 > Date.now());
+  if (fresh) {
+    try {
+      const u = await supabaseFetch('/auth/v1/user', { token });
+      const user = toUser(u, token);
+      remember(token, user);
+      return user;
+    } catch (err) {
+      if (err.status !== 401) throw err; // Supabase down etc. — don't log the user out for that
+    }
   }
-  failures.delete(key);
-  return publicUser(user);
+  if (!refresh) return null;
+  try {
+    const session = await supabaseFetch('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: refresh } });
+    setCookies?.(sessionCookies(session, cookieOpts));
+    const user = toUser(session.user, session.access_token);
+    remember(session.access_token, user);
+    return user;
+  } catch (err) {
+    if (err.status === 400 || err.status === 401) {
+      setCookies?.(sessionCookies(null, cookieOpts));
+      return null;
+    }
+    throw err;
+  }
 }
 
-export async function createSession(userId) {
-  await loadSessions();
-  const token = crypto.randomBytes(32).toString('base64url');
-  sessions[sha256(token)] = { userId, expires: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000 };
-  await saveSessions();
-  return token;
-}
-
-export async function userFromRequest(req) {
-  const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
-  if (!token) return null;
-  await loadSessions();
-  const s = sessions[sha256(token)];
-  if (!s || s.expires < Date.now()) return null;
-  const user = (await listUsers()).find((u) => u.id === s.userId);
-  return user ? publicUser(user) : null;
-}
-
-export async function destroySession(req) {
-  const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
-  if (!token) return;
-  await loadSessions();
-  delete sessions[sha256(token)];
-  await saveSessions();
+function remember(token, user) {
+  const exp = tokenExpiry(token);
+  const until = Math.min(Date.now() + VERIFY_CACHE_MS, exp ? exp - 30_000 : Infinity);
+  verified.set(token, { user, until });
+  if (verified.size > 1000) verified.delete(verified.keys().next().value);
 }

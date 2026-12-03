@@ -835,23 +835,44 @@ matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => {
 });
 renderThemeToggle();
 
-// ---------------- Login / sign up ----------------
+// ---------------- Login / sign up (Supabase Auth) ----------------
+// Modes: login, signup, forgot (send reset email), reset (choose a new password after the email link).
+const AUTH_MODES = {
+  login: { title: 'Log in', sub: 'Log in to see your saved teams.', submit: 'Log in', email: true, pass: true, confirm: false, forgot: true, switchText: 'New here?', switchTo: 'signup', switchLabel: 'Create an account' },
+  signup: { title: 'Create an account', sub: 'Your teams are saved to your account, so they are here every time you log in.', submit: 'Create account', email: true, pass: true, confirm: true, forgot: false, switchText: 'Already have an account?', switchTo: 'login', switchLabel: 'Log in' },
+  forgot: { title: 'Reset your password', sub: "Enter your email and we'll send you a link to choose a new password.", submit: 'Send reset link', email: true, pass: false, confirm: false, forgot: false, switchText: 'Remembered it?', switchTo: 'login', switchLabel: 'Log in' },
+  reset: { title: 'Choose a new password', sub: 'Enter a new password for your account.', submit: 'Save new password', email: false, pass: true, confirm: true, forgot: false, switchText: '', switchTo: null, switchLabel: '' },
+};
 let authMode = 'login';
 
-function setAuthMode(mode) {
+function setAuthMode(mode, { keepNotice = false } = {}) {
   authMode = mode;
-  const signup = mode === 'signup';
-  $('#authTitle').textContent = signup ? 'Create an account' : 'Log in';
-  $('#authSub').textContent = signup
-    ? 'Your teams are saved to your account, so they are here every time you log in.'
-    : 'Log in to see your saved teams.';
-  $('#authSubmit').textContent = signup ? 'Create account' : 'Log in';
-  $('#authConfirmRow').hidden = !signup;
-  $('#authPass').autocomplete = signup ? 'new-password' : 'current-password';
-  $('#authPass').placeholder = signup ? 'At least 8 characters' : '';
-  $('#authSwitchText').textContent = signup ? 'Already have an account?' : 'New here?';
-  $('#authSwitch').textContent = signup ? 'Log in' : 'Create an account';
+  const m = AUTH_MODES[mode];
+  const newPassword = mode === 'signup' || mode === 'reset';
+  $('#authTitle').textContent = m.title;
+  $('#authSub').textContent = m.sub;
+  $('#authSubmit').textContent = m.submit;
+  $('#authEmailRow').hidden = !m.email;
+  $('#authPassRow').hidden = !m.pass;
+  $('#authConfirmRow').hidden = !m.confirm;
+  $('#authForgot').hidden = !m.forgot;
+  $('#authPassLabel').textContent = mode === 'reset' ? 'New password' : 'Password';
+  $('#authPass').autocomplete = newPassword ? 'new-password' : 'current-password';
+  $('#authPass').placeholder = newPassword ? 'At least 8 characters' : '';
+  $('#authSwitchRow').hidden = !m.switchTo;
+  $('#authSwitchText').textContent = m.switchText;
+  $('#authSwitch').textContent = m.switchLabel;
   $('#authError').hidden = true;
+  if (!keepNotice) $('#authNotice').hidden = true;
+}
+
+function authNotice(text) {
+  $('#authNotice').textContent = text;
+  $('#authNotice').hidden = false;
+}
+function authError(text) {
+  $('#authError').textContent = text;
+  $('#authError').hidden = false;
 }
 
 function showLogin(message) {
@@ -861,11 +882,21 @@ function showLogin(message) {
   $('#accountBox').hidden = true;
   $('#authView').hidden = false;
   if ($('#addDialog').open) $('#addDialog').close();
-  if (message) {
-    $('#authError').textContent = message;
-    $('#authError').hidden = false;
-  }
-  $('#authUser').focus();
+  if (message) authError(message);
+  (authMode === 'reset' ? $('#authPass') : $('#authEmail')).focus();
+}
+
+/** Shown instead of the login form when .env has no Supabase settings yet. */
+function showSetupNeeded() {
+  showLogin();
+  $('#authTitle').textContent = 'Connect Supabase';
+  $('#authSub').innerHTML = "Accounts and saved teams are stored in Supabase, which isn't set up yet:"
+    + '<ol class="setup-steps"><li>Create a free project at supabase.com.</li>'
+    + '<li>Run <code>supabase/schema.sql</code> in its SQL Editor.</li>'
+    + '<li>Copy <code>.env.example</code> to <code>.env</code> and fill in your project URL and publishable key.</li>'
+    + '<li>Restart the app.</li></ol>';
+  $('#authForm').hidden = true;
+  $('#authSwitchRow').hidden = true;
 }
 
 async function showApp(user) {
@@ -874,35 +905,58 @@ async function showApp(user) {
   $('#appLayout').hidden = false;
   $('#pageNav').hidden = false;
   $('#accountBox').hidden = false;
-  $('#accountName').textContent = user.username;
+  $('#accountName').textContent = user.email;
   state.page = pageFromHash();
   await loadTeams();
   loadCurrentPage();
 }
 
 $('#authSwitch').addEventListener('click', () => {
-  setAuthMode(authMode === 'login' ? 'signup' : 'login');
-  $('#authUser').focus();
+  setAuthMode(AUTH_MODES[authMode].switchTo);
+  $('#authEmail').focus();
+});
+$('#authForgot').addEventListener('click', () => {
+  setAuthMode('forgot');
+  $('#authEmail').focus();
 });
 
 $('#authForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const username = $('#authUser').value.trim();
+  const email = $('#authEmail').value.trim();
   const password = $('#authPass').value;
-  const err = $('#authError');
-  const fail = (msg) => { err.textContent = msg; err.hidden = false; };
-  if (!username || !password) return fail('Enter a username and password.');
-  if (authMode === 'signup' && password !== $('#authConfirm').value) return fail('Passwords do not match.');
+  const m = AUTH_MODES[authMode];
+  $('#authError').hidden = true;
+  if (m.email && !email) return authError('Enter your email address.');
+  if (m.pass && !password) return authError('Enter a password.');
+  if (m.confirm && password !== $('#authConfirm').value) return authError('Passwords do not match.');
   const btn = $('#authSubmit');
   btn.disabled = true;
   try {
-    const res = await api(`/api/auth/${authMode}`, { method: 'POST', body: { username, password } });
+    if (authMode === 'forgot') {
+      await api('/api/auth/forgot', { method: 'POST', body: { email } });
+      setAuthMode('login');
+      authNotice(`If ${email} has an account, a reset link is on its way. Open it on this computer.`);
+      return;
+    }
+    if (authMode === 'reset') {
+      await api('/api/auth/password', { method: 'POST', body: { password } });
+      $('#authForm').reset();
+      setAuthMode('login');
+      const me = await api('/api/auth/me');
+      if (me.user) return showApp(me.user);
+      return authNotice('Password saved. Log in with your new password.');
+    }
+    const res = await api(`/api/auth/${authMode}`, { method: 'POST', body: { email, password } });
     localStorage.setItem('hasAccount', '1');
     $('#authForm').reset();
-    err.hidden = true;
+    if (res.needsConfirmation) {
+      setAuthMode('login');
+      authNotice(`Almost done: we sent a confirmation link to ${email}. Open it on this computer to finish creating your account.`);
+      return;
+    }
     await showApp(res.user);
   } catch (ex) {
-    fail(ex.message);
+    authError(ex.message);
   } finally {
     btn.disabled = false;
   }
@@ -914,6 +968,30 @@ $('#logoutBtn').addEventListener('click', async () => {
   location.reload();
 });
 
+/**
+ * Links in Supabase emails come back as /#access_token=...&refresh_token=...&type=signup|recovery
+ * (or #error=...). Hand the tokens to the server and clean them out of the address bar.
+ */
+async function handleEmailLink() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (!h.has('access_token') && !h.has('error')) return null;
+  history.replaceState(null, '', location.pathname);
+  if (h.has('error')) {
+    authError(h.get('error_code') === 'otp_expired'
+      ? 'That email link has expired or was already used. Log in, or request a new link.'
+      : h.get('error_description') || "That email link didn't work.");
+    return 'error';
+  }
+  try {
+    await api('/api/auth/session', { method: 'POST', body: { access_token: h.get('access_token'), refresh_token: h.get('refresh_token') } });
+    localStorage.setItem('hasAccount', '1');
+    return h.get('type') === 'recovery' ? 'recovery' : 'confirmed';
+  } catch (ex) {
+    authError(ex.message);
+    return 'error';
+  }
+}
+
 // ---------------- Boot ----------------
 (async function init() {
   try {
@@ -922,12 +1000,16 @@ $('#logoutBtn').addEventListener('click', async () => {
   } catch {
     state.nfl = { season: String(new Date().getFullYear()), week: 1 };
   }
-  const { user } = await api('/api/auth/me').catch(() => ({ user: null }));
-  if (user) {
-    await showApp(user);
-  } else {
-    // First visit on this computer? Start on "Create an account".
-    setAuthMode(localStorage.getItem('hasAccount') ? 'login' : 'signup');
-    showLogin();
+  // Coming back from an email link means the account exists, so start on Log in.
+  const fromEmail = /access_token=|error=/.test(location.hash);
+  setAuthMode(fromEmail || localStorage.getItem('hasAccount') ? 'login' : 'signup');
+  const link = await handleEmailLink();
+  const me = await api('/api/auth/me').catch(() => ({ configured: true, user: null }));
+  if (!me.configured) return showSetupNeeded();
+  if (link === 'recovery' && me.user) {
+    setAuthMode('reset');
+    return showLogin();
   }
+  if (me.user) return showApp(me.user);
+  showLogin();
 })();
