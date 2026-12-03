@@ -17,7 +17,7 @@
 <body>
   <header class="topbar">
     <div class="brand"><span class="logo">🏈</span> Fantasy Football Assistant</div>
-    <nav class="page-nav" aria-label="Pages">
+    <nav class="page-nav" id="pageNav" aria-label="Pages" hidden>
       <a href="#/" data-page="dashboard">Dashboard</a>
       <a href="#/rankings" data-page="rankings">Rankings</a>
       <a href="#/trade" data-page="trade">Trade Analyzer</a>
@@ -25,10 +25,36 @@
     <div class="topbar-right">
       <div class="week" id="weekInfo"></div>
       <button class="btn small theme-toggle" id="themeToggle" type="button"></button>
+      <div class="account" id="accountBox" hidden>
+        <span class="account-name" id="accountName"></span>
+        <button class="btn small" id="logoutBtn" type="button">Log out</button>
+      </div>
     </div>
   </header>
 
-  <div class="layout">
+  <!-- Login / sign up (shown when nobody is logged in) -->
+  <section class="auth-view" id="authView" hidden>
+    <div class="auth-card">
+      <h1 id="authTitle">Log in</h1>
+      <p class="muted" id="authSub">Log in to see your saved teams.</p>
+      <form id="authForm" novalidate>
+        <label>Username
+          <input id="authUser" name="username" autocomplete="username" maxlength="30" autocapitalize="none" spellcheck="false" />
+        </label>
+        <label>Password
+          <input id="authPass" name="password" type="password" autocomplete="current-password" />
+        </label>
+        <label id="authConfirmRow" hidden>Confirm password
+          <input id="authConfirm" name="confirm" type="password" autocomplete="new-password" />
+        </label>
+        <p class="form-error" id="authError" role="alert" hidden></p>
+        <button class="btn primary" id="authSubmit" type="submit">Log in</button>
+      </form>
+      <p class="auth-switch"><span id="authSwitchText">New here?</span> <button class="link-btn" id="authSwitch" type="button">Create an account</button></p>
+    </div>
+  </section>
+
+  <div class="layout" id="appLayout" hidden>
     <aside class="sidebar">
       <div class="sidebar-head">
         <h2>My teams</h2>

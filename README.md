@@ -12,7 +12,16 @@ npm start
 
 Open http://localhost:3000. The first start downloads Sleeper's player database (~15 MB, cached for a day in `data/`).
 
-Run the recommendation-engine tests with `npm test`.
+Run the tests with `npm test`.
+
+## Accounts
+
+The first time you open the app, create an account (username + password, 8+ characters). Every team you add is saved to your account, so it is there the next time you log in, and other accounts on the same server can't see it. Use **Log out** in the top bar to switch accounts.
+
+- Passwords are hashed with scrypt and a random salt; the plain password is never stored (`data/users.json`).
+- Logins last 30 days, in an HttpOnly cookie. Only a hash of each session token is saved (`data/sessions.json`).
+- After 5 wrong passwords for a username, logins for it pause for a minute.
+- Teams saved before accounts existed go to the first account created.
 
 ## Connecting a team
 
@@ -58,9 +67,10 @@ src/players.js          Sleeper player DB, cross-site player matching, search
 src/projections.js      Sleeper + ESPN + CBS projection fetch, blending
 src/providers/*.js      Sleeper / ESPN league import
 src/recommend.js        Lineup, waiver, trade, grade logic
-src/teams.js            Saved teams (data/teams.json) and dashboard builder
+src/teams.js            Saved teams (data/teams.json, per account) and dashboard builder
+src/auth.js             Accounts, password hashing, login sessions
 public/                 Dashboard UI (index.html, app.js, styles.css)
-test/                   Unit tests for the recommendation engine
+test/                   Unit tests (recommendation engine, account helpers)
 ```
 
 ## Limitations

@@ -284,3 +284,18 @@ tr.changed td { background: color-mix(in srgb, var(--accent) 10%, transparent); 
 kbd { font-family: ui-monospace, Consolas, monospace; font-size: 11px; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
 .callout { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid var(--warn); background: var(--banner-bg); color: var(--banner-text); border-radius: 4px; font-size: 12px; }
 dialog { max-height: 90vh; overflow: auto; }
+
+/* ---------- Login / account ---------- */
+.account { display: flex; align-items: center; gap: 8px; padding-left: 14px; border-left: 1px solid var(--line); }
+.account-name { font-weight: 600; font-size: 13px; }
+.auth-view { display: grid; place-items: center; min-height: calc(100vh - 50px); padding: 24px; }
+.auth-card { width: 100%; max-width: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; }
+.auth-card h1 { margin: 0; font-size: 22px; }
+.auth-card > p.muted { margin: 6px 0 20px; font-size: 14px; line-height: 1.45; }
+.auth-card form { display: grid; gap: 14px; }
+.auth-card label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.auth-card input { color: var(--text); font-size: 14px; }
+.auth-card .btn.primary { width: 100%; justify-content: center; padding: 10px; margin-top: 4px; }
+.form-error { margin: 0; color: var(--bad); font-size: 13px; line-height: 1.4; }
+.auth-switch { margin: 18px 0 0; text-align: center; color: var(--muted); font-size: 13px; }
+.link-btn { background: none; border: none; padding: 0; color: var(--info); font: inherit; cursor: pointer; text-decoration: underline; }

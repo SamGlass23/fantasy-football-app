@@ -19,6 +19,8 @@ async function api(path, options = {}) {
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
+  // Session expired or logged out in another tab: go back to the login screen.
+  if (res.status === 401 && !path.startsWith('/api/auth/')) showLogin('Your session ended. Please log in again.');
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
 }
@@ -62,6 +64,7 @@ function loadCurrentPage() {
   else loadDashboard();
 }
 window.addEventListener('hashchange', () => {
+  if (!state.user) return;
   state.page = pageFromHash();
   loadCurrentPage();
 });
@@ -832,6 +835,85 @@ matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => {
 });
 renderThemeToggle();
 
+// ---------------- Login / sign up ----------------
+let authMode = 'login';
+
+function setAuthMode(mode) {
+  authMode = mode;
+  const signup = mode === 'signup';
+  $('#authTitle').textContent = signup ? 'Create an account' : 'Log in';
+  $('#authSub').textContent = signup
+    ? 'Your teams are saved to your account, so they are here every time you log in.'
+    : 'Log in to see your saved teams.';
+  $('#authSubmit').textContent = signup ? 'Create account' : 'Log in';
+  $('#authConfirmRow').hidden = !signup;
+  $('#authPass').autocomplete = signup ? 'new-password' : 'current-password';
+  $('#authPass').placeholder = signup ? 'At least 8 characters' : '';
+  $('#authSwitchText').textContent = signup ? 'Already have an account?' : 'New here?';
+  $('#authSwitch').textContent = signup ? 'Log in' : 'Create an account';
+  $('#authError').hidden = true;
+}
+
+function showLogin(message) {
+  state.user = null;
+  $('#appLayout').hidden = true;
+  $('#pageNav').hidden = true;
+  $('#accountBox').hidden = true;
+  $('#authView').hidden = false;
+  if ($('#addDialog').open) $('#addDialog').close();
+  if (message) {
+    $('#authError').textContent = message;
+    $('#authError').hidden = false;
+  }
+  $('#authUser').focus();
+}
+
+async function showApp(user) {
+  state.user = user;
+  $('#authView').hidden = true;
+  $('#appLayout').hidden = false;
+  $('#pageNav').hidden = false;
+  $('#accountBox').hidden = false;
+  $('#accountName').textContent = user.username;
+  state.page = pageFromHash();
+  await loadTeams();
+  loadCurrentPage();
+}
+
+$('#authSwitch').addEventListener('click', () => {
+  setAuthMode(authMode === 'login' ? 'signup' : 'login');
+  $('#authUser').focus();
+});
+
+$('#authForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const username = $('#authUser').value.trim();
+  const password = $('#authPass').value;
+  const err = $('#authError');
+  const fail = (msg) => { err.textContent = msg; err.hidden = false; };
+  if (!username || !password) return fail('Enter a username and password.');
+  if (authMode === 'signup' && password !== $('#authConfirm').value) return fail('Passwords do not match.');
+  const btn = $('#authSubmit');
+  btn.disabled = true;
+  try {
+    const res = await api(`/api/auth/${authMode}`, { method: 'POST', body: { username, password } });
+    localStorage.setItem('hasAccount', '1');
+    $('#authForm').reset();
+    err.hidden = true;
+    await showApp(res.user);
+  } catch (ex) {
+    fail(ex.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('#logoutBtn').addEventListener('click', async () => {
+  await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  // Reload so nothing from the previous account stays in memory.
+  location.reload();
+});
+
 // ---------------- Boot ----------------
 (async function init() {
   try {
@@ -840,7 +922,12 @@ renderThemeToggle();
   } catch {
     state.nfl = { season: String(new Date().getFullYear()), week: 1 };
   }
-  state.page = pageFromHash();
-  await loadTeams();
-  loadCurrentPage();
+  const { user } = await api('/api/auth/me').catch(() => ({ user: null }));
+  if (user) {
+    await showApp(user);
+  } else {
+    // First visit on this computer? Start on "Create an account".
+    setAuthMode(localStorage.getItem('hasAccount') ? 'login' : 'signup');
+    showLogin();
+  }
 })();
