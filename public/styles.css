@@ -44,7 +44,7 @@
 .topbar-right { display: flex; align-items: center; gap: 14px; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
+body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; display: flex; flex-direction: column; min-height: 100vh; }
 h1, h2, h3 { margin: 0; }
 button, input, select { font: inherit; color: inherit; }
 code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
@@ -53,7 +53,7 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; font-si
 .brand { font-weight: 700; font-size: 16px; display: flex; gap: 8px; align-items: center; }
 .week { color: var(--muted); }
 
-.layout { display: grid; grid-template-columns: 250px 1fr; min-height: calc(100vh - 50px); }
+.layout { display: grid; grid-template-columns: 250px 1fr; flex: 1; }
 .sidebar { border-right: 1px solid var(--line); padding: 16px; background: var(--panel); }
 .sidebar-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .sidebar-head h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
@@ -288,7 +288,7 @@ dialog { max-height: 90vh; overflow: auto; }
 /* ---------- Login / account ---------- */
 .account { display: flex; align-items: center; gap: 8px; padding-left: 14px; border-left: 1px solid var(--line); }
 .account-name { font-weight: 600; font-size: 13px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.auth-view { display: grid; place-items: center; min-height: calc(100vh - 50px); padding: 24px; }
+.auth-view { display: grid; place-items: center; flex: 1; padding: 24px; }
 .auth-card { width: 100%; max-width: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; }
 .auth-card h1 { margin: 0; font-size: 22px; }
 .auth-card > p.muted { margin: 6px 0 20px; font-size: 14px; line-height: 1.45; }
@@ -302,3 +302,6 @@ dialog { max-height: 90vh; overflow: auto; }
 .form-notice { margin: 0 0 16px; padding: 10px 12px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); font-size: 13px; line-height: 1.45; }
 .forgot-link { justify-self: end; font-size: 12px; margin-top: -6px; }
 .setup-steps { margin: 12px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+
+/* ---------- Footer (every page) ---------- */
+.site-footer { padding: 12px 20px; border-top: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 12px; text-align: center; }
