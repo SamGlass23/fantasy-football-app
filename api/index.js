@@ -1,0 +1,8 @@
+// Vercel serverless function: every /api/... request is routed here by vercel.json.
+// Vercel serves the pages in public/ itself, and Supabase settings come from the Vercel
+// project's Environment Variables (the .env file is never uploaded).
+import { handleApi } from '../src/app.js';
+
+export default function handler(req, res) {
+  return handleApi(req, res);
+}

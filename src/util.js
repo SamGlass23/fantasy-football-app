@@ -1,10 +1,12 @@
 // Shared helpers: HTTP fetching, name normalization, simple file storage.
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const DATA_DIR = path.join(ROOT, 'data');
+// On Vercel only /tmp is writable (and it is wiped between cold starts), so the cache goes there.
+export const DATA_DIR = process.env.VERCEL ? path.join(os.tmpdir(), 'ffa-data') : path.join(ROOT, 'data');
 
 export const FANTASY_POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
 

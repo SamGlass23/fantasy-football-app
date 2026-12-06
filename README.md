@@ -32,6 +32,17 @@ Accounts and saved teams are stored in [Supabase](https://supabase.com) (free ti
 
 **Email confirmation.** Supabase asks new accounts to confirm their email by default; the app tells people to check their inbox and logs them in when they open the link. Supabase's built-in email sender only allows a few emails per hour, which is fine for trying the app. To skip confirmation while testing, turn off **Authentication → Sign In / Providers → Email → Confirm email**. For real use, add your own email provider under **Authentication → Emails → SMTP Settings**.
 
+## Deploy on Vercel
+
+The repo is set up for Vercel: `vercel.json` serves `public/` as the website and sends every `/api/...` request to one serverless function (`api/index.js`), which runs the same code as `npm start`.
+
+1. In Vercel, **Add New → Project** and import this GitHub repo. Leave **Framework Preset** as **Other**; `vercel.json` sets the rest.
+2. **Settings → Environment Variables:** add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (same values as your `.env`, which is never uploaded) for Production and Preview. **Redeploy** afterwards (Deployments → ⋯ → Redeploy): variables only apply to new deployments.
+3. **In Supabase → Authentication → URL Configuration:** set **Site URL** to your Vercel address (e.g. `https://your-app.vercel.app`) and add it under **Redirect URLs**, alongside `http://localhost:3000` if you also run the app locally. Otherwise signup-confirmation and password-reset emails send people to the wrong place.
+4. Open the main `….vercel.app` address from the project's **Domains**. Other deployment addresses are protected by Vercel's login by default (**Settings → Deployment Protection**).
+
+On Vercel the player and projection caches live in `/tmp` and reset when the function goes idle, so the first request after a quiet spell takes 10–20 seconds while the app re-downloads them.
+
 ## Accounts
 
 - Sign up and log in with an email and password (8+ characters). **Forgot password?** emails a reset link.
@@ -79,7 +90,10 @@ Players on your selected team are highlighted. For linked leagues you can show o
 ## Project layout
 
 ```
-server.js               HTTP server + JSON API (no framework)
+server.js               Runs the app locally (npm start)
+src/app.js              Request handler: JSON API + static files (no framework)
+api/index.js            Vercel serverless function (uses src/app.js)
+vercel.json             Vercel settings: public/ as the site, /api/* to the function
 src/players.js          Sleeper player DB, cross-site player matching, search
 src/projections.js      Sleeper + ESPN + CBS projection fetch, blending
 src/providers/*.js      Sleeper / ESPN league import
