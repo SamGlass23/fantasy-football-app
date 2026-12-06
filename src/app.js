@@ -14,6 +14,9 @@ import * as auth from './auth.js';
 import { supabaseConfig, notConfiguredError } from './supabase.js';
 
 const PUBLIC = path.join(ROOT, 'public');
+// Written as a literal URL so Vercel's bundler sees it and ships index.html with the server
+// (Vercel serves the rest of public/ from its CDN, but not at "/").
+const INDEX_HTML = new URL('../public/index.html', import.meta.url);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
 function send(res, status, body) {
@@ -141,15 +144,15 @@ async function serveStatic(res, pathname) {
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
     res.end(content);
   } catch {
-    // Unknown paths get the app page (it does its own #/ routing). If even that is missing
-    // (e.g. a hosting bundle without public/), answer 404 rather than crash.
+    // Unknown paths get the app page (it does its own #/ routing).
     try {
-      const index = await fs.readFile(path.join(PUBLIC, 'index.html'));
+      const index = await fs.readFile(INDEX_HTML);
       res.writeHead(200, { 'Content-Type': MIME['.html'] });
       res.end(index);
     } catch {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not found');
+      // No copy of the page here: send the visitor to the CDN's copy instead of failing.
+      res.writeHead(302, { Location: '/index.html' });
+      res.end();
     }
   }
 }
