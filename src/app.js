@@ -1,5 +1,5 @@
-// The app's request handler, shared by the local server (server.js) and the Vercel
-// function (api/index.js): the JSON API under /api, plus the files in /public.
+// The app's request handler: the JSON API under /api, plus the files in /public.
+// server.js runs it locally and exports it for Vercel.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { ROOT } from './util.js';
@@ -141,9 +141,16 @@ async function serveStatic(res, pathname) {
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
     res.end(content);
   } catch {
-    const index = await fs.readFile(path.join(PUBLIC, 'index.html'));
-    res.writeHead(200, { 'Content-Type': MIME['.html'] });
-    res.end(index);
+    // Unknown paths get the app page (it does its own #/ routing). If even that is missing
+    // (e.g. a hosting bundle without public/), answer 404 rather than crash.
+    try {
+      const index = await fs.readFile(path.join(PUBLIC, 'index.html'));
+      res.writeHead(200, { 'Content-Type': MIME['.html'] });
+      res.end(index);
+    } catch {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not found');
+    }
   }
 }
 
@@ -153,7 +160,7 @@ export async function handleRequest(req, res) {
   return handleApi(req, res, url);
 }
 
-/** Only the /api part. On Vercel this is all the function does; Vercel serves public/ itself. */
+/** Only the /api part. */
 export async function handleApi(req, res, url = new URL(req.url, `http://${req.headers.host}`)) {
   const route = routes.find(([method, re]) => method === req.method && re.test(url.pathname));
   if (!route) return send(res, 404, { error: 'Not found' });
