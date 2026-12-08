@@ -41,6 +41,8 @@ Vercel runs `server.js` as a Node server: it calls the request handler `server.j
 3. **In Supabase → Authentication → URL Configuration:** set **Site URL** to your Vercel address (e.g. `https://your-app.vercel.app`) and add it under **Redirect URLs**, alongside `http://localhost:3000` if you also run the app locally. Otherwise signup-confirmation and password-reset emails send people to the wrong place.
 4. Open the main `….vercel.app` address from the project's **Domains**. Other deployment addresses are protected by Vercel's login by default (**Settings → Deployment Protection**).
 
+**Keeping Supabase awake.** Free Supabase projects pause after about a week with no activity. `vercel.json` schedules a Vercel Cron Job that calls `/api/keepalive` once a day (15:00 UTC); that route sends one query to the database (it reads nothing, since Row Level Security refuses logged-out requests), which counts as activity. Runs appear under the Vercel project's **Settings → Cron Jobs**. To stop it, delete the `crons` entry from `vercel.json` and push.
+
 On Vercel the player and projection caches live in `/tmp` and reset when the function goes idle, so the first request after a quiet spell takes 10–20 seconds while the app re-downloads them.
 
 ## Accounts
@@ -92,6 +94,7 @@ Players on your selected team are highlighted. For linked leagues you can show o
 ```
 server.js               Runs the app locally (npm start); exports the handler for Vercel
 src/app.js              Request handler: JSON API + static files (no framework)
+vercel.json             Daily Vercel Cron Job that keeps the Supabase project awake
 src/players.js          Sleeper player DB, cross-site player matching, search
 src/projections.js      Sleeper + ESPN + CBS projection fetch, blending
 src/providers/*.js      Sleeper / ESPN league import

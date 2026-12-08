@@ -53,6 +53,21 @@ const routes = [
     return { season: s.season, week: Number(s.display_week || s.week), seasonType: s.season_type };
   }, PUBLIC_ROUTE],
 
+  // Called once a day by a Vercel Cron Job (vercel.json) so the free Supabase project never sits
+  // idle long enough to be paused. It sends one query to the database. Logged out, Row Level
+  // Security refuses it ("permission denied"), but Postgres still handled it, so it counts as
+  // activity, and nobody's data is read or returned.
+  ['GET', /^\/api\/keepalive$/, async () => {
+    const { url, key, configured } = supabaseConfig();
+    if (!configured) throw notConfiguredError();
+    const res = await fetch(`${url}/rest/v1/teams?select=id&limit=1`, { headers: { apikey: key, Authorization: `Bearer ${key}` } });
+    const body = await res.json().catch(() => ({}));
+    // 200 (rows visible) or Postgres's own "permission denied" both mean the database answered.
+    const reached = res.ok || body?.code === '42501';
+    if (!reached) throw Object.assign(new Error(`Supabase did not answer as expected (${res.status}${body?.message ? `: ${body.message}` : ''})`), { status: 502 });
+    return { ok: true, database: 'reached', at: new Date().toISOString() };
+  }, PUBLIC_ROUTE],
+
   // Accounts
   ['GET', /^\/api\/auth\/me$/, async ({ req, setCookie, cookieOpts }) => {
     const configured = supabaseConfig().configured;
